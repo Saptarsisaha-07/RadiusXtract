@@ -1,0 +1,175 @@
+<UserControl
+    x:Class="RadiusXtract.Views.BatchPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:models="using:RadiusXtract.Models">
+
+    <Grid Background="{StaticResource BackgroundDarkBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="50"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- COMMAND BAR -->
+        <Border Grid.Row="0" Background="{StaticResource PanelBgBrush}"
+                BorderBrush="{StaticResource BorderMediumBrush}" BorderThickness="0,0,0,1">
+            <Grid Padding="14,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Grid.Column="0" Text="Batch processing" FontSize="15" FontWeight="SemiBold"
+                           Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="10,0,0,0"/>
+
+                <Button Grid.Column="2" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,0"
+                        Click="OnClearClick" IsEnabled="{x:Bind ViewModel.CanClear, Mode=OneWay}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE74D;" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}"/>
+                        <TextBlock Text="Clear" Foreground="{StaticResource TextSecondaryBrush}" />
+                    </StackPanel>
+                </Button>
+
+                <Button Grid.Column="3" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,0"
+                        Click="OnAddFilesClick">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE710;" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}"/>
+                        <TextBlock Text="Add files" Foreground="{StaticResource TextSecondaryBrush}" />
+                    </StackPanel>
+                </Button>
+
+                <Button Grid.Column="4" Style="{StaticResource AccentButtonStyle}"
+                        Click="OnStartBatchClick" IsEnabled="{x:Bind ViewModel.CanStart, Mode=OneWay}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE768;" FontSize="13"/>
+                        <TextBlock Text="Start batch" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </Border>
+
+        <!-- MAIN -->
+        <ScrollViewer Grid.Row="1" Padding="24">
+            <StackPanel Spacing="24">
+
+                <!-- STAT CARDS -->
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Style="{StaticResource SectionCardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="Total files" FontSize="12.5" Foreground="{StaticResource TextSubtleBrush}"/>
+                            <TextBlock Text="{x:Bind ViewModel.TotalFiles, Mode=OneWay}" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,4,0,0" Style="{StaticResource MonoValueStyle}"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Column="1" Style="{StaticResource SectionCardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="Completed" FontSize="12.5" Foreground="{StaticResource TextSubtleBrush}"/>
+                            <TextBlock Text="{x:Bind ViewModel.CompletedFiles, Mode=OneWay}" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource AccentGreenBrush}" Margin="0,4,0,0" Style="{StaticResource MonoValueStyle}"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Column="2" Style="{StaticResource SectionCardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="In progress" FontSize="12.5" Foreground="{StaticResource TextSubtleBrush}"/>
+                            <TextBlock Text="{x:Bind ViewModel.InProgressFiles, Mode=OneWay}" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource AccentCyanBrush}" Margin="0,4,0,0" Style="{StaticResource MonoValueStyle}"/>
+                        </StackPanel>
+                    </Border>
+                    <Border Grid.Column="3" Style="{StaticResource SectionCardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="Failed" FontSize="12.5" Foreground="{StaticResource TextSubtleBrush}"/>
+                            <TextBlock Text="{x:Bind ViewModel.FailedFiles, Mode=OneWay}" FontSize="24" FontWeight="SemiBold" Foreground="{StaticResource AccentRedBrush}" Margin="0,4,0,0" Style="{StaticResource MonoValueStyle}"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- EMPTY STATE -->
+                <Border BorderBrush="{StaticResource BorderStrongBrush}" BorderThickness="1" CornerRadius="10" Background="#0b0d10" Padding="40"
+                        Visibility="{x:Bind ViewModel.IsEmpty, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                    <StackPanel HorizontalAlignment="Center" Spacing="8">
+                        <FontIcon Glyph="&#xE8B1;" FontSize="28" Foreground="{StaticResource TextDimBrush}" HorizontalAlignment="Center"/>
+                        <TextBlock Text="No files in batch queue" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center"/>
+                        <TextBlock Text="Click Add files to select one or more .pcd or LiDAR scans (.laz, .las, .ply, .xyz)." FontSize="12.5" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- FILE LIST -->
+                <Border BorderBrush="{StaticResource BorderStrongBrush}" BorderThickness="1" CornerRadius="10" Background="#0b0d10"
+                        Visibility="{x:Bind ViewModel.IsEmpty, Mode=OneWay, Converter={StaticResource InverseBoolToVis}}">
+                    <StackPanel>
+                        <!-- TABLE HEADER -->
+                        <Border Background="#11151b" CornerRadius="9,9,0,0" BorderBrush="{StaticResource BorderMediumBrush}" BorderThickness="0,0,0,1" Padding="16,11">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="30"/>
+                                    <ColumnDefinition Width="1.8*"/>
+                                    <ColumnDefinition Width="1.0*"/>
+                                    <ColumnDefinition Width="1.0*"/>
+                                    <ColumnDefinition Width="1.1*"/>
+                                    <ColumnDefinition Width="130"/>
+                                </Grid.ColumnDefinitions>
+
+                                <TextBlock Grid.Column="1" Text="FILE" FontSize="11" FontWeight="SemiBold" CharacterSpacing="60" Foreground="{StaticResource TextSubtleBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="2" Text="POINTS" FontSize="11" FontWeight="SemiBold" CharacterSpacing="60" Foreground="{StaticResource TextSubtleBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="3" Text="STATUS" FontSize="11" FontWeight="SemiBold" CharacterSpacing="60" Foreground="{StaticResource TextSubtleBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="4" Text="ESTIMATED RADIUS" FontSize="11" FontWeight="SemiBold" CharacterSpacing="60" Foreground="{StaticResource TextSubtleBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="5" Text="INSPECT" FontSize="11" FontWeight="SemiBold" CharacterSpacing="60" Foreground="{StaticResource TextSubtleBrush}" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+
+                        <ItemsControl ItemsSource="{x:Bind ViewModel.Files, Mode=OneWay}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="models:BatchFileItem">
+                                    <Border BorderBrush="{StaticResource BorderMediumBrush}" BorderThickness="0,0,0,1" Padding="16,13">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="30"/>
+                                                <ColumnDefinition Width="1.8*"/>
+                                                <ColumnDefinition Width="1.0*"/>
+                                                <ColumnDefinition Width="1.0*"/>
+                                                <ColumnDefinition Width="1.1*"/>
+                                                <ColumnDefinition Width="130"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <Ellipse Grid.Column="0" Width="8" Height="8" Fill="{Binding DotColor, Converter={StaticResource StringToBrush}}" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+
+                                            <TextBlock Grid.Column="1" Text="{Binding FileName}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0"/>
+
+                                            <TextBlock Grid.Column="2" Text="{Binding PointCount}" FontSize="12.5" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Style="{StaticResource MonoValueStyle}"/>
+
+                                            <!-- Status Badge -->
+                                            <Border Grid.Column="3" HorizontalAlignment="Left" VerticalAlignment="Center" CornerRadius="12" Padding="10,4"
+                                                    Background="{Binding StatusBg, Converter={StaticResource StringToBrush}}">
+                                                <TextBlock Text="{Binding Status}" FontSize="11.5" FontWeight="SemiBold" Foreground="{Binding StatusColor, Converter={StaticResource StringToBrush}}"/>
+                                            </Border>
+
+                                            <!-- Estimated Radius -->
+                                            <TextBlock Grid.Column="4" Text="{Binding RadiusDisplay}" FontSize="13" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" Style="{StaticResource MonoValueStyle}"/>
+
+                                            <!-- Redirect to Home / Single Pipe View -->
+                                            <Button Grid.Column="5" Style="{StaticResource GhostButtonStyle}" Height="30" Padding="10,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                                    IsEnabled="{Binding CanInspect}" Click="OnInspectItemClick"
+                                                    ToolTipService.ToolTip="Open this pipe in Home for 3D inspection and full controls">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <FontIcon Glyph="&#xE8A7;" FontSize="12" Foreground="{StaticResource AccentCyanBrush}"/>
+                                                    <TextBlock Text="Inspect" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                                </StackPanel>
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

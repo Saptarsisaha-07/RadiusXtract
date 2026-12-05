@@ -1,0 +1,239 @@
+<UserControl
+    x:Class="RadiusXtract.Views.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid Background="{StaticResource BackgroundDarkBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="50"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- COMMAND BAR -->
+        <Border Grid.Row="0" Background="{StaticResource PanelBgBrush}"
+                BorderBrush="{StaticResource BorderMediumBrush}" BorderThickness="0,0,0,1">
+            <Grid Padding="14,0">
+                <TextBlock Text="Settings" FontSize="15" FontWeight="SemiBold"
+                           Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="10,0,0,0"/>
+            </Grid>
+        </Border>
+
+        <!-- TWO-COLUMN MAIN CONTENT -->
+        <ScrollViewer Grid.Row="1" Padding="24">
+            <Grid ColumnSpacing="24" VerticalAlignment="Top">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                    <!-- LEFT COLUMN: MEASUREMENT + VIEWPORT DEFAULTS -->
+                    <StackPanel Grid.Column="0" Spacing="24">
+                        <!-- MEASUREMENT SECTION -->
+                        <StackPanel Spacing="12">
+                            <TextBlock Text="MEASUREMENT" Style="{StaticResource SectionLabelStyle}" Margin="0"/>
+
+                            <Border Style="{StaticResource SectionCardStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="Units" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                    <TextBlock Text="Default unit for displayed measurements across Home, Batch, and History." FontSize="11.5" Foreground="{StaticResource TextSubtleBrush}" TextWrapping="Wrap" Margin="0,4,0,16"/>
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <RadioButton x:Name="RbMm" Grid.Column="0" Tag="mm" Checked="OnUnitChanged" Style="{StaticResource CardRadioButtonStyle}">
+                                            <StackPanel HorizontalAlignment="Center">
+                                                <TextBlock Text="mm" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                                <TextBlock Text="millimeters" FontSize="11" Foreground="{StaticResource TextSubtleBrush}" HorizontalAlignment="Center" Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                        </RadioButton>
+                                        <RadioButton x:Name="RbM" Grid.Column="1" Tag="m" Checked="OnUnitChanged" Style="{StaticResource CardRadioButtonStyle}">
+                                            <StackPanel HorizontalAlignment="Center">
+                                                <TextBlock Text="m" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                                <TextBlock Text="meters" FontSize="11" Foreground="{StaticResource TextSubtleBrush}" HorizontalAlignment="Center" Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                        </RadioButton>
+                                        <RadioButton x:Name="RbIn" Grid.Column="2" Tag="in" Checked="OnUnitChanged" Style="{StaticResource CardRadioButtonStyle}">
+                                            <StackPanel HorizontalAlignment="Center">
+                                                <TextBlock Text="in" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                                <TextBlock Text="inches" FontSize="11" Foreground="{StaticResource TextSubtleBrush}" HorizontalAlignment="Center" Margin="0,2,0,0"/>
+                                            </StackPanel>
+                                        </RadioButton>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- VIEWPORT DEFAULTS SECTION -->
+                        <StackPanel Spacing="12">
+                            <TextBlock Text="VIEWPORT DEFAULTS" Style="{StaticResource SectionLabelStyle}" Margin="0"/>
+
+                            <Border Style="{StaticResource SectionCardStyle}">
+                                <StackPanel Spacing="20">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <StackPanel Margin="0,0,16,0">
+                                            <TextBlock Text="Auto-orbit" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                            <TextBlock Text="Slowly rotate point cloud when loaded" FontSize="11.5" Foreground="{StaticResource TextSubtleBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.AutoRotateOnLoad, Mode=TwoWay}" MinWidth="0" VerticalAlignment="Center" Margin="0,-6,0,-6"/>
+                                    </Grid>
+
+                                    <Border Height="1" Background="{StaticResource BorderSubtleBrush}"/>
+
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <StackPanel Margin="0,0,16,0">
+                                            <TextBlock Text="Show axis gizmo" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                            <TextBlock Text="Display X/Y/Z orientation indicator in corner" FontSize="11.5" Foreground="{StaticResource TextSubtleBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.ShowAxisGizmo, Mode=TwoWay}" MinWidth="0" VerticalAlignment="Center" Margin="0,-6,0,-6"/>
+                                    </Grid>
+
+                                    <Border Height="1" Background="{StaticResource BorderSubtleBrush}"/>
+
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <StackPanel Margin="0,0,16,0">
+                                            <TextBlock Text="Load full density" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                            <TextBlock Text="Render up to 500k points instead of 25k downsampling" FontSize="11.5" Foreground="{StaticResource TextSubtleBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.LoadFullDensity, Mode=TwoWay}" MinWidth="0" VerticalAlignment="Center" Margin="0,-6,0,-6"/>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- RIGHT COLUMN: 3D CONTROLS + ABOUT & DATA MANAGEMENT -->
+                    <StackPanel Grid.Column="1" Spacing="24">
+                        <!-- CONTROLS & SHORTCUTS SECTION -->
+                        <StackPanel Spacing="12">
+                            <TextBlock Text="CONTROLS &amp; SHORTCUTS" Style="{StaticResource SectionLabelStyle}" Margin="0"/>
+
+                            <Border Style="{StaticResource SectionCardStyle}">
+                                <StackPanel Spacing="18">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Margin="0,0,16,0">
+                                            <TextBlock Text="Mouse orbit &amp; pan mapping" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                            <TextBlock Text="Choose which mouse buttons rotate and pan the 3D view" FontSize="11.5" Foreground="{StaticResource TextSubtleBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                        </StackPanel>
+                                        <ComboBox Grid.Column="1" SelectedIndex="{x:Bind ViewModel.MouseLayoutIndex, Mode=TwoWay}"
+                                                  MinWidth="195" VerticalAlignment="Center">
+                                            <ComboBoxItem Content="Left: Orbit / Right: Pan"/>
+                                            <ComboBoxItem Content="Left: Pan / Right: Orbit"/>
+                                        </ComboBox>
+                                    </Grid>
+
+                                    <Border Height="1" Background="{StaticResource BorderSubtleBrush}"/>
+
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Margin="0,0,16,0">
+                                            <TextBlock Text="Middle button drag" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                            <TextBlock Text="Action when holding the scroll wheel and dragging" FontSize="11.5" Foreground="{StaticResource TextSubtleBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                        </StackPanel>
+                                        <ComboBox Grid.Column="1" SelectedIndex="{x:Bind ViewModel.MiddleDragIndex, Mode=TwoWay}"
+                                                  MinWidth="140" VerticalAlignment="Center">
+                                            <ComboBoxItem Content="Pan"/>
+                                            <ComboBoxItem Content="Orbit"/>
+                                            <ComboBoxItem Content="Disabled"/>
+                                        </ComboBox>
+                                    </Grid>
+
+                                    <Border Height="1" Background="{StaticResource BorderSubtleBrush}"/>
+
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                        <StackPanel Margin="0,0,16,0">
+                                            <TextBlock Text="Invert scroll zoom" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                            <TextBlock Text="Flip mouse wheel zoom-in / zoom-out direction" FontSize="11.5" Foreground="{StaticResource TextSubtleBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                        </StackPanel>
+                                        <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.InvertZoom, Mode=TwoWay}" MinWidth="0" VerticalAlignment="Center" Margin="0,-6,0,-6"/>
+                                    </Grid>
+
+                                    <Border Height="1" Background="{StaticResource BorderSubtleBrush}"/>
+
+                                    <!-- Navigation Shortcuts Quick Reference -->
+                                    <StackPanel Spacing="6">
+                                        <TextBlock Text="App navigation shortcuts" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                        <Grid ColumnSpacing="12">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border Grid.Column="0" Background="{StaticResource BackgroundDarkBrush}" CornerRadius="6" Padding="10,7">
+                                                <TextBlock FontSize="11.5" Foreground="{StaticResource TextSubtleBrush}">
+                                                    <Run Text="Back: " Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold"/>
+                                                    <Run Text="Alt+Left / Mouse X1"/>
+                                                </TextBlock>
+                                            </Border>
+                                            <Border Grid.Column="1" Background="{StaticResource BackgroundDarkBrush}" CornerRadius="6" Padding="10,7">
+                                                <TextBlock FontSize="11.5" Foreground="{StaticResource TextSubtleBrush}">
+                                                    <Run Text="Forward: " Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold"/>
+                                                    <Run Text="Alt+Right / Mouse X2"/>
+                                                </TextBlock>
+                                            </Border>
+                                        </Grid>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- ABOUT & DATA MANAGEMENT SECTION -->
+                        <StackPanel Spacing="12">
+                            <TextBlock Text="ABOUT &amp; DATA MANAGEMENT" Style="{StaticResource SectionLabelStyle}" Margin="0"/>
+
+                            <Border Style="{StaticResource SectionCardStyle}">
+                                <StackPanel Spacing="14">
+                                    <Grid>
+                                        <TextBlock Text="Version" FontSize="12.5" Foreground="{StaticResource TextSubtleBrush}"/>
+                                        <TextBlock Text="RadiusXtract 3.0.0" FontSize="12.5" Foreground="{StaticResource TextPrimaryBrush}" HorizontalAlignment="Right" Style="{StaticResource MonoValueStyle}"/>
+                                    </Grid>
+                                    <Grid>
+                                        <TextBlock Text="Pipeline" FontSize="12.5" Foreground="{StaticResource TextSubtleBrush}"/>
+                                        <TextBlock Text="AI PointNet++ · RANSAC" FontSize="12.5" Foreground="{StaticResource AccentCyanBrush}" HorizontalAlignment="Right"/>
+                                    </Grid>
+                                    <Grid>
+                                        <TextBlock Text="Supported formats" FontSize="12.5" Foreground="{StaticResource TextSubtleBrush}"/>
+                                        <TextBlock Text=".pcd, .laz, .las, .ply, .xyz, .pts, .txt, .e57" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Right" Style="{StaticResource MonoValueStyle}"/>
+                                    </Grid>
+
+                                    <Border Height="1" Background="{StaticResource BorderSubtleBrush}" Margin="0,2"/>
+
+                                    <Grid ColumnSpacing="10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Button Grid.Column="0" Style="{StaticResource GhostButtonStyle}" HorizontalAlignment="Stretch"
+                                                Click="OnOpenDataFolderClick">
+                                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                                <FontIcon Glyph="&#xE8E5;" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                                <TextBlock Text="Open data folder"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Grid.Column="1" Style="{StaticResource GhostButtonStyle}" HorizontalAlignment="Stretch"
+                                                Click="OnResetDefaultsClick">
+                                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                                <FontIcon Glyph="&#xE777;" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                                <TextBlock Text="Reset to defaults"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </StackPanel>
+            </Grid>
+        </ScrollViewer>
+    </Grid>
+</UserControl>
