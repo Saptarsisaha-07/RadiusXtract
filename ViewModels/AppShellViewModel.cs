@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace RadiusXtract.ViewModels;
