@@ -1,3 +1,5 @@
+<!-- SPDX-License-Identifier: MIT -->
+
 <UserControl
     x:Class="RadiusXtract.Views.SettingsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"

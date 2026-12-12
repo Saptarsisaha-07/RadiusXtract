@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 using System.Diagnostics;
 using System.IO;
 using Microsoft.UI.Xaml;
