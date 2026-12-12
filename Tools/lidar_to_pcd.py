@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """
 lidar_to_pcd.py - Automated raw LiDAR ingestion and conversion tool for RadiusXtract.
 
