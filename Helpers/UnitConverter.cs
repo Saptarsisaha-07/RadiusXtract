@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+
 namespace RadiusXtract.Helpers;
 
 public static class UnitConverter
