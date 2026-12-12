@@ -34,10 +34,13 @@ public sealed class LidarConversionService : IDisposable
     private readonly string _tempDirectory;
     private bool _disposed;
 
-    private static readonly HashSet<string> RawLidarExtensions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".laz", ".las", ".ply", ".xyz", ".pts", ".txt", ".csv", ".e57"
-    };
+    public static readonly string[] SupportedExtensions =
+    [
+        ".pcd", ".laz", ".las", ".ply", ".xyz", ".pts", ".e57"
+    ];
+
+    private static readonly HashSet<string> RawLidarExtensions = new(
+        SupportedExtensions.Where(ext => ext != ".pcd"), StringComparer.OrdinalIgnoreCase);
 
     private LidarConversionService()
     {
@@ -126,7 +129,7 @@ public sealed class LidarConversionService : IDisposable
             {
                 Success = false,
                 OriginalFilePath = inputFilePath,
-                ErrorMessage = $"Unsupported LiDAR format '{ext}'. Supported formats: .pcd, .laz, .las, .ply, .xyz, .pts, .txt, .e57"
+                ErrorMessage = $"Unsupported LiDAR format '{ext}'. Supported formats: {string.Join(", ", SupportedExtensions)}"
             };
         }
 
@@ -136,24 +139,21 @@ public sealed class LidarConversionService : IDisposable
         string safeFileName = Path.GetFileNameWithoutExtension(inputFilePath);
         string outputPcdPath = Path.Combine(_tempDirectory, $"{safeFileName}_{Guid.NewGuid():N}.pcd");
 
-        // Resolve converter binary or Python script
-        (string executable, string arguments) = ResolveConverterExecution(inputFilePath, outputPcdPath);
-
+        bool keepOutput = false;
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            var (executable, arguments) = ResolveConverterExecution(inputFilePath, outputPcdPath);
             var result = await RunConverterProcessAsync(executable, arguments, inputFilePath, outputPcdPath, progress, cancellationToken);
             if (result.Success && File.Exists(outputPcdPath))
             {
                 _tempFiles.Add(outputPcdPath);
+                keepOutput = true;
             }
             return result;
         }
         catch (OperationCanceledException)
         {
-            if (File.Exists(outputPcdPath))
-            {
-                try { File.Delete(outputPcdPath); } catch { /* ignore */ }
-            }
             return new LidarConversionResult
             {
                 Success = false,
@@ -169,6 +169,14 @@ public sealed class LidarConversionService : IDisposable
                 OriginalFilePath = inputFilePath,
                 ErrorMessage = $"Conversion process failed: {ex.Message}"
             };
+        }
+        finally
+        {
+            if (!keepOutput)
+            {
+                try { File.Delete(outputPcdPath); }
+                catch (Exception ex) { Debug.WriteLine($"Could not remove partial conversion: {ex.Message}"); }
+            }
         }
     }
 
@@ -273,7 +281,17 @@ public sealed class LidarConversionService : IDisposable
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
 
-        await process.WaitForExitAsync(cancellationToken);
+        try
+        {
+            await process.WaitForExitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            try { process.Kill(entireProcessTree: true); }
+            catch (InvalidOperationException) when (process.HasExited) { }
+            await process.WaitForExitAsync();
+            throw;
+        }
 
         string stdout = stdoutBuilder.ToString();
         string stderr = stderrBuilder.ToString();

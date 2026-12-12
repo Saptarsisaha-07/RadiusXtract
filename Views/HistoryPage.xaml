@@ -53,7 +53,7 @@
             <FontIcon Glyph="&#xE81C;" FontSize="30" Foreground="{StaticResource TextDimBrush}" HorizontalAlignment="Center"/>
             <TextBlock Text="No measurement history yet" FontSize="15" FontWeight="SemiBold"
                        Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center"/>
-            <TextBlock Text="Open a pipe scan and run Estimate radius to record measurements here."
+            <TextBlock Text="Isolate a pipe or finish a batch to record measurements here."
                        FontSize="12.5" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center"/>
         </StackPanel>
 
@@ -63,22 +63,25 @@
             <ItemsControl ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="models:HistoryItem">
-                        <Border Style="{StaticResource SectionCardStyle}" Margin="0,0,0,12">
-                            <Grid>
+                        <Border Style="{StaticResource SectionCardStyle}" Margin="0,0,0,12"
+                                Tapped="OnHistoryRowTapped">
+                            <Grid ColumnSpacing="16">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="1.5*"/>
-                                    <ColumnDefinition Width="1.5*"/>
-                                    <ColumnDefinition Width="1*"/>
+                                    <ColumnDefinition Width="1.6*"/>
+                                    <ColumnDefinition Width="1.2*"/>
+                                    <ColumnDefinition Width="1.1*"/>
+                                    <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
 
-                                <Border Grid.Column="0" Width="44" Height="44" CornerRadius="8" Background="{StaticResource BackgroundDarkBrush}" Margin="0,0,16,0">
+                                <Border Grid.Column="0" Width="44" Height="44" CornerRadius="8" Background="{StaticResource BackgroundDarkBrush}">
                                     <FontIcon Glyph="&#xE81C;" FontSize="18" Foreground="{StaticResource AccentCyanBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                 </Border>
 
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
-                                    <TextBlock Text="{Binding FileName}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                    <TextBlock Text="{Binding FileName}" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"
+                                               TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding FileName}"/>
                                     <TextBlock Text="{Binding Date}" FontSize="12.5" Foreground="{StaticResource TextMutedBrush}"/>
                                 </StackPanel>
 
@@ -113,6 +116,19 @@
                                                    Foreground="{Binding FitColor, Converter={StaticResource StringToBrush}}" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Border>
+
+                                <!-- Row Actions: Copy summary & Open scan -->
+                                <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <Button Style="{StaticResource GhostButtonStyle}" Width="32" Height="32" Padding="0"
+                                            Click="OnCopyItemClick" ToolTipService.ToolTip="Copy measurement summary">
+                                        <FontIcon Glyph="&#xE8C8;" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                    </Button>
+                                    <Button Style="{StaticResource GhostButtonStyle}" Width="32" Height="32" Padding="0"
+                                            Click="OnOpenItemClick"
+                                            ToolTipService.ToolTip="Re-open scan in Pipe Segregation">
+                                        <FontIcon Glyph="&#xE8A7;" FontSize="13" Foreground="{StaticResource AccentCyanBrush}"/>
+                                    </Button>
+                                </StackPanel>
                             </Grid>
                         </Border>
                     </DataTemplate>

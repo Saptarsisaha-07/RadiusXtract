@@ -1,27 +1,47 @@
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
+using RadiusXtract.Helpers;
 using RadiusXtract.Models;
 using RadiusXtract.ViewModels;
 using RadiusXtract.Views;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Windows.System;
+using Windows.UI.Core;
 
 namespace RadiusXtract;
 
 public sealed partial class MainWindow : Window
 {
     private readonly AppShellViewModel ViewModel;
-    private sealed record NavEntry(int TabIndex, HomeWorkspaceSnapshot? HomeSnapshot);
+    private sealed record ConsoleLogEntry(string Timestamp, string Message, string ColorHex);
+    private sealed record NavEntry(int TabIndex, HomeWorkspaceSnapshot? HomeSnapshot, List<ConsoleLogEntry>? EstimateConsoleSnapshot = null);
     private const int MaxNavHistoryEntries = 10;
     private readonly List<NavEntry> _backStack = new();
     private readonly List<NavEntry> _forwardStack = new();
+    private readonly Dictionary<int, List<ConsoleLogEntry>> _consoleHistoryByTab = new()
+    {
+        [0] = new List<ConsoleLogEntry>(),
+        [4] = new List<ConsoleLogEntry>(),
+    };
     private double _pointerX;
     private double _pointerY;
     private bool _isDraggingConsole;
+
+    private const double MinConsoleWidth = 340;
+    private const double MinConsoleHeight = 150;
+    private ResizeDirection _resizeDirection = ResizeDirection.None;
+    private double _resizeStartPointerX;
+    private double _resizeStartPointerY;
+    private double _resizeStartLeft;
+    private double _resizeStartTop;
+    private double _resizeStartWidth;
+    private double _resizeStartHeight;
 
     public MainWindow()
     {
@@ -31,10 +51,9 @@ public sealed partial class MainWindow : Window
 
         ViewModel = new AppShellViewModel();
         
-        // Initial setup
-        UpdateNavIndicators(0);
+        // Initial setup: Multi-pipe Segregation (SplitPage) is the default Home landing view
+        ApplyTabSelection(4);
         UpdateNavHistoryButtons();
-        PageEstimate.Visibility = Visibility.Visible;
         
         // Subscribe to view model events
         ViewModel.PropertyChanged += (s, e) =>
@@ -42,7 +61,7 @@ public sealed partial class MainWindow : Window
             if (e.PropertyName == nameof(ViewModel.StatusText))
                 StatusLabel.Text = ViewModel.StatusText;
             if (e.PropertyName == nameof(ViewModel.StatusDotColor))
-                StatusDot.Fill = GetSolidColorBrush(ViewModel.StatusDotColor);
+                StatusDot.Fill = UiThemeHelpers.GetBrush(ViewModel.StatusDotColor);
             if (e.PropertyName == nameof(ViewModel.PointCountLabel))
                 PointCountLabel.Text = ViewModel.PointCountLabel;
             if (e.PropertyName == nameof(ViewModel.ActiveFileName))
@@ -69,15 +88,15 @@ public sealed partial class MainWindow : Window
             {
                 if (PageEstimate.ViewModel.EstimateState == "estimating")
                 {
-                    LogToConsole("Running PointNet++ segmentation & RANSAC cylinder fit…", "#8a929b");
+                    LogToConsoleForTab(0, "Fitting the isolated pipe with RANSAC…", "#8a929b");
                 }
                 else if (PageEstimate.ViewModel.EstimateState == "result")
                 {
                     var res = PageEstimate.ViewModel.CurrentResult;
                     double inlierPct = res.InlierPoints * 100.0 / Math.Max(1, PageEstimate.ViewModel.TotalPoints);
-                    LogToConsole($"Converged · {res.InlierPoints:N0} inliers ({inlierPct:F1}%) · RMS {PageEstimate.ViewModel.RmsDisplay} {PageEstimate.ViewModel.SelectedUnit}", "#6fe0a3");
-                    LogToConsole($"Radius of the cylinder: {PageEstimate.ViewModel.RadiusDisplay} {PageEstimate.ViewModel.SelectedUnit}", "#3dc7eb");
-                    LogToConsole("Done.", "#aab1ba");
+                    LogToConsoleForTab(0, $"Converged · {res.InlierPoints:N0} inliers ({inlierPct:F1}%) · RMS {PageEstimate.ViewModel.RmsDisplay} {PageEstimate.ViewModel.SelectedUnit}", "#6fe0a3");
+                    LogToConsoleForTab(0, $"Radius of the cylinder: {PageEstimate.ViewModel.RadiusDisplay} {PageEstimate.ViewModel.SelectedUnit}", "#3dc7eb");
+                    LogToConsoleForTab(0, "Done.", "#aab1ba");
                 }
             }
             if (e.PropertyName == nameof(PageEstimate.ViewModel.SelectedUnit))
@@ -93,12 +112,12 @@ public sealed partial class MainWindow : Window
 
         PageEstimate.EstimationCompleted += (s, res) =>
         {
-            string method = PageEstimate.ViewModel.UseAiSegregation ? "AI + RANSAC" : "RANSAC";
             PageHistory.ViewModel.RecordMeasurement(
                 res,
                 PageEstimate.ViewModel.TotalPoints,
-                method,
-                PageEstimate.ViewModel.SelectedUnit);
+                "RANSAC",
+                PageEstimate.ViewModel.SelectedUnit,
+                PageEstimate.CurrentSourceFilePath);
         };
 
         PageBatch.BatchItemCompleted += (s, info) =>
@@ -107,27 +126,77 @@ public sealed partial class MainWindow : Window
                 info.Result,
                 info.TotalPoints,
                 info.Method,
-                PageSettings.ViewModel.DefaultUnit);
+                PageSettings.ViewModel.DefaultUnit,
+                info.FilePath);
+        };
+
+        PageHistory.OpenFileRequested += (s, filePath) =>
+        {
+            if (string.IsNullOrWhiteSpace(filePath) || !System.IO.File.Exists(filePath)) return;
+            PushBackHistory(CaptureCurrentNavEntry());
+            ApplyTabSelection(4);
+            PageSplit.ViewModel.LoadFile(filePath);
         };
 
         PageEstimate.BeforeWorkspaceChanged += (s, prevSnapshot) =>
         {
-            PushBackHistory(new NavEntry(0, prevSnapshot));
+            PushBackHistory(new NavEntry(0, prevSnapshot, new List<ConsoleLogEntry>(GetConsoleBuffer(0))));
         };
 
         PageEstimate.WorkspaceCleared += (s, e) =>
         {
-            OnConsoleClear(this, new RoutedEventArgs());
-            ViewModel.UpdateStatusForEstimate("empty");
+            ClearConsoleForTab(0);
+            ApplyTabSelection(4);
         };
 
         PageBatch.InspectItemRequested += async (s, item) =>
         {
-            PushBackHistory(new NavEntry(ViewModel.SelectedNavIndex, ViewModel.SelectedNavIndex == 0 ? PageEstimate.CaptureSnapshot() : null));
+            PushBackHistory(CaptureCurrentNavEntry());
+            ApplyTabSelection(4);
+            ClearConsoleForTab(4);
+            LogToConsoleForTab(4, $"Inspecting from batch: {item.FilePath}", "#aab1ba");
+            await PageSplit.LoadBatchItemAsync(item);
+        };
+
+        PageSplit.InspectPipeRequested += async (s, req) =>
+        {
+            PushBackHistory(CaptureCurrentNavEntry());
+            ClearConsoleForTab(0);
             ApplyTabSelection(0);
-            OnConsoleClear(this, new RoutedEventArgs());
-            LogToConsole($"Inspecting from batch: {item.FilePath}", "#aab1ba");
-            await PageEstimate.LoadBatchResultAsync(item);
+            LogToConsoleForTab(0, $"Isolated pipe: {req.DisplayFileName} ({req.IsolatedPoints.Count:N0} pts)", "#3dc7eb");
+            await PageEstimate.LoadIsolatedPipeAsync(req.DisplayFileName, req.SourceFilePath, req.IsolatedPoints);
+        };
+
+        PageSplit.ViewModel.PropertyChanged += (s, e) =>
+        {
+            if (e.PropertyName == nameof(PageSplit.ViewModel.SplitState))
+            {
+                if (PageSplit.ViewModel.SplitState == "splitting")
+                {
+                    LogToConsoleForTab(4, "Running Pipe Identification (PointNet++ ONNX + 3D clustering & RANSAC)…", "#8a929b");
+                }
+                else if (PageSplit.ViewModel.SplitState == "ready")
+                {
+                    LogToConsoleForTab(4, $"PointNet++ segmented {PageSplit.ViewModel.AiPipePointsCount:N0} candidate pts in {PageSplit.ViewModel.AiInferenceMs:N0} ms", "#8a929b");
+                    LogToConsoleForTab(4, $"Pipe Identification complete · {PageSplit.ViewModel.DetectedPipeCount} pipe cluster(s) in {PageSplit.ViewModel.SplitTimeMs:N0} ms", "#6fe0a3");
+                    if (PageSplit.ViewModel.Clusters.Count > 0)
+                    {
+                        foreach (var c in PageSplit.ViewModel.Clusters)
+                        {
+                            LogToConsoleForTab(4, $"  {c.DisplayName}: {c.ApproxDiameterMmDisplay} · {c.ApproxLengthDisplay} ({c.PointCountDisplay})", "#3dc7eb");
+                        }
+                    }
+                }
+            }
+
+            if (ViewModel.SelectedNavIndex != 4) return;
+            if (e.PropertyName is nameof(PageSplit.ViewModel.SplitState)
+                or nameof(PageSplit.ViewModel.TotalPoints)
+                or nameof(PageSplit.ViewModel.ActiveFileName)
+                or nameof(PageSplit.ViewModel.DetectedPipeCount))
+            {
+                SyncStatusFromSplit();
+            }
         };
 
         // Hook up settings page events
@@ -144,26 +213,32 @@ public sealed partial class MainWindow : Window
             else if (e.PropertyName == nameof(PageSettings.ViewModel.AutoRotateOnLoad))
             {
                 PageEstimate.ViewModel.AutoRotate = PageSettings.ViewModel.AutoRotateOnLoad;
+                PageSplit.ViewModel.AutoRotate = PageSettings.ViewModel.AutoRotateOnLoad;
             }
             else if (e.PropertyName == nameof(PageSettings.ViewModel.ShowAxisGizmo))
             {
                 PageEstimate.ViewModel.ShowAxisGizmo = PageSettings.ViewModel.ShowAxisGizmo;
+                PageSplit.ViewModel.ShowAxisGizmo = PageSettings.ViewModel.ShowAxisGizmo;
             }
             else if (e.PropertyName == nameof(PageSettings.ViewModel.LoadFullDensity))
             {
                 PageEstimate.ViewModel.LoadFullDensity = PageSettings.ViewModel.LoadFullDensity;
+                PageSplit.ViewModel.LoadFullDensity = PageSettings.ViewModel.LoadFullDensity;
             }
             else if (e.PropertyName == nameof(PageSettings.ViewModel.SwapMouseButtons))
             {
                 PageEstimate.ViewModel.SwapMouseButtons = PageSettings.ViewModel.SwapMouseButtons;
+                PageSplit.ViewModel.SwapMouseButtons = PageSettings.ViewModel.SwapMouseButtons;
             }
             else if (e.PropertyName == nameof(PageSettings.ViewModel.MiddleDragAction))
             {
                 PageEstimate.ViewModel.MiddleDragAction = PageSettings.ViewModel.MiddleDragAction;
+                PageSplit.ViewModel.MiddleDragAction = PageSettings.ViewModel.MiddleDragAction;
             }
             else if (e.PropertyName == nameof(PageSettings.ViewModel.InvertZoom))
             {
                 PageEstimate.ViewModel.InvertZoom = PageSettings.ViewModel.InvertZoom;
+                PageSplit.ViewModel.InvertZoom = PageSettings.ViewModel.InvertZoom;
             }
         };
 
@@ -178,20 +253,41 @@ public sealed partial class MainWindow : Window
         PageEstimate.ViewModel.MiddleDragAction = PageSettings.ViewModel.MiddleDragAction;
         PageEstimate.ViewModel.InvertZoom = PageSettings.ViewModel.InvertZoom;
 
-        PageEstimate.ViewModel.FileLoaded += (s, filePath) =>
+        PageSplit.ViewModel.AutoRotate = PageSettings.ViewModel.AutoRotateOnLoad;
+        PageSplit.ViewModel.ShowAxisGizmo = PageSettings.ViewModel.ShowAxisGizmo;
+        PageSplit.ViewModel.LoadFullDensity = PageSettings.ViewModel.LoadFullDensity;
+        PageSplit.ViewModel.SwapMouseButtons = PageSettings.ViewModel.SwapMouseButtons;
+        PageSplit.ViewModel.MiddleDragAction = PageSettings.ViewModel.MiddleDragAction;
+        PageSplit.ViewModel.InvertZoom = PageSettings.ViewModel.InvertZoom;
+
+        PageSplit.ViewModel.FileLoaded += (s, filePath) =>
         {
-            OnConsoleClear(this, new RoutedEventArgs());
-            LogToConsole($"Selected file: {filePath}", "#aab1ba");
+            ClearConsoleForTab(4);
+            LogToConsoleForTab(4, $"Selected scan: {filePath}", "#aab1ba");
+        };
+
+        PageSplit.WorkspaceCleared += (s, e) =>
+        {
+            ClearConsoleForTab(4);
+            SyncStatusFromSplit();
         };
         
-        // Initialize status
-        ViewModel.UpdateStatusForEstimate("empty");
+        // Initialize status from default landing view (Multi-pipe Segregation)
+        SyncStatusFromSplit();
         
-        // Set up console toggle event from Estimate page
+        // Set up console toggle events
         PageEstimate.ToggleConsoleRequested += (s, e) =>
         {
             ViewModel.IsConsoleOpen = !ViewModel.IsConsoleOpen;
         };
+
+        PageSplit.ToggleConsoleRequested += (s, e) =>
+        {
+            ViewModel.IsConsoleOpen = !ViewModel.IsConsoleOpen;
+        };
+
+        PageEstimate.ShortcutRequested += (s, key) => HandleShortcutKey(key);
+        PageSplit.ShortcutRequested += (s, key) => HandleShortcutKey(key);
     }
 
     private void OnNavClick(object sender, RoutedEventArgs e)
@@ -210,6 +306,96 @@ public sealed partial class MainWindow : Window
     private void OnForwardClick(object sender, RoutedEventArgs e)
     {
         NavigateForward();
+    }
+
+    private static bool IsModifierDown(VirtualKey key) =>
+        (InputKeyboardSource.GetKeyStateForCurrentThread(key) & CoreVirtualKeyStates.Down) != 0;
+
+    private void OnRootPreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        bool ctrl = IsModifierDown(VirtualKey.Control);
+        bool alt = IsModifierDown(VirtualKey.Menu);
+        bool shift = IsModifierDown(VirtualKey.Shift);
+
+        string? shortcut = null;
+        if (e.Key == VirtualKey.Escape && !ctrl && !alt)
+        {
+            if (RootGrid.XamlRoot != null && VisualTreeHelper.GetOpenPopupsForXamlRoot(RootGrid.XamlRoot).Count > 0)
+            {
+                return;
+            }
+            shortcut = "Escape";
+        }
+        else if (e.Key == VirtualKey.O && ctrl && !alt && !shift)
+        {
+            shortcut = "Ctrl+O";
+        }
+        else if (e.Key == VirtualKey.Left && alt && !ctrl && !shift)
+        {
+            shortcut = "Alt+Left";
+        }
+        else if (e.Key == VirtualKey.Right && alt && !ctrl && !shift)
+        {
+            shortcut = "Alt+Right";
+        }
+
+        if (shortcut != null && HandleShortcutKey(shortcut))
+        {
+            e.Handled = true;
+        }
+    }
+
+    private bool HandleShortcutKey(string key)
+    {
+        switch (key)
+        {
+            case "Escape":
+                if (ViewModel.IsConsoleOpen)
+                {
+                    ViewModel.IsConsoleOpen = false;
+                    return true;
+                }
+                if (ViewModel.SelectedNavIndex == 4 && PageSplit.ViewModel.SelectedCluster != null)
+                {
+                    PageSplit.ClearClusterSelection();
+                    return true;
+                }
+                return false;
+
+            case "Ctrl+O":
+                if (ViewModel.SelectedNavIndex == 1)
+                {
+                    PageBatch.AddFilesDialog();
+                }
+                else
+                {
+                    if (ViewModel.SelectedNavIndex != 4)
+                    {
+                        NavigateToTab(4);
+                    }
+                    PageSplit.OpenFileDialog();
+                }
+                return true;
+
+            case "Alt+Left":
+                if (_backStack.Count > 0)
+                {
+                    NavigateBack();
+                    return true;
+                }
+                return false;
+
+            case "Alt+Right":
+                if (_forwardStack.Count > 0)
+                {
+                    NavigateForward();
+                    return true;
+                }
+                return false;
+
+            default:
+                return false;
+        }
     }
 
     private void OnRootPointerPressed(object sender, PointerRoutedEventArgs e)
@@ -268,11 +454,17 @@ public sealed partial class MainWindow : Window
     {
         return new NavEntry(
             ViewModel.SelectedNavIndex,
-            ViewModel.SelectedNavIndex == 0 ? PageEstimate.CaptureSnapshot() : null);
+            ViewModel.SelectedNavIndex == 0 ? PageEstimate.CaptureSnapshot() : null,
+            ViewModel.SelectedNavIndex == 0 ? new List<ConsoleLogEntry>(GetConsoleBuffer(0)) : null);
     }
 
     private void RestoreNavEntry(NavEntry entry)
     {
+        if (entry.TabIndex == 0 && entry.EstimateConsoleSnapshot != null)
+        {
+            _consoleHistoryByTab[0] = new List<ConsoleLogEntry>(entry.EstimateConsoleSnapshot);
+        }
+
         ApplyTabSelection(entry.TabIndex);
         if (entry.TabIndex == 0 && entry.HomeSnapshot != null)
         {
@@ -296,6 +488,52 @@ public sealed partial class MainWindow : Window
         PageBatch.Visibility = index == 1 ? Visibility.Visible : Visibility.Collapsed;
         PageHistory.Visibility = index == 2 ? Visibility.Visible : Visibility.Collapsed;
         PageSettings.Visibility = index == 3 ? Visibility.Visible : Visibility.Collapsed;
+        PageSplit.Visibility = index == 4 ? Visibility.Visible : Visibility.Collapsed;
+
+        if (index == 0)
+        {
+            ViewModel.UpdateStatusForEstimate(
+                PageEstimate.ViewModel.EstimateState,
+                PageEstimate.ViewModel.ActiveFileName,
+                PageEstimate.ViewModel.TotalPoints);
+            RenderConsoleForTab(0);
+        }
+        else if (index == 4)
+        {
+            SyncStatusFromSplit();
+            RenderConsoleForTab(4);
+        }
+    }
+
+    private void SyncStatusFromSplit()
+    {
+        var svm = PageSplit.ViewModel;
+        string displayFile = string.IsNullOrWhiteSpace(svm.ActiveFileName) || svm.ActiveFileName == "No file loaded"
+            ? "No file"
+            : svm.ActiveFileName;
+
+        ViewModel.ActiveFileName = displayFile;
+        ViewModel.PointCountLabel = svm.TotalPoints > 0 ? $"{svm.TotalPoints:N0} points" : "- points";
+
+        switch (svm.SplitState)
+        {
+            case "empty":
+                ViewModel.StatusText = "No file loaded";
+                ViewModel.StatusDotColor = "#f5b754";
+                break;
+            case "splitting":
+                ViewModel.StatusText = "Splitting pipes…";
+                ViewModel.StatusDotColor = "#3dc7eb";
+                break;
+            case "ready":
+                ViewModel.StatusText = $"Split complete · {svm.DetectedPipeCount} pipe(s)";
+                ViewModel.StatusDotColor = "#6fe0a3";
+                break;
+            default:
+                ViewModel.StatusText = displayFile == "No file" ? "No file loaded" : $"Ready · {displayFile}";
+                ViewModel.StatusDotColor = "#8fd8ff";
+                break;
+        }
     }
 
     private void UpdateNavHistoryButtons()
@@ -304,32 +542,39 @@ public sealed partial class MainWindow : Window
         bool canGoForward = _forwardStack.Count > 0;
 
         BackButton.IsEnabled = canGoBack;
-        BackButtonIcon.Foreground = GetSolidColorBrush(canGoBack ? "#dfe3e8" : "#505862");
+        BackButtonIcon.Foreground = UiThemeHelpers.GetBrush(canGoBack ? "#dfe3e8" : "#505862");
 
         ForwardButton.IsEnabled = canGoForward;
-        ForwardButtonIcon.Foreground = GetSolidColorBrush(canGoForward ? "#dfe3e8" : "#505862");
+        ForwardButtonIcon.Foreground = UiThemeHelpers.GetBrush(canGoForward ? "#dfe3e8" : "#505862");
     }
 
     private void UpdateNavIndicators(int selectedIndex)
     {
-        NavEstimateIndicator.Visibility = selectedIndex == 0 ? Visibility.Visible : Visibility.Collapsed;
+        bool isHomeOrEstimate = selectedIndex == 4 || selectedIndex == 0;
+        NavSplitIndicator.Visibility = isHomeOrEstimate ? Visibility.Visible : Visibility.Collapsed;
         NavBatchIndicator.Visibility = selectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
         NavHistoryIndicator.Visibility = selectedIndex == 2 ? Visibility.Visible : Visibility.Collapsed;
         NavSettingsIndicator.Visibility = selectedIndex == 3 ? Visibility.Visible : Visibility.Collapsed;
 
         // Reset colors
-        SetIconColor(NavEstimate, "#8b939c");
+        SetIconColor(NavSplit, "#8b939c");
         SetIconColor(NavBatch, "#8b939c");
         SetIconColor(NavHistory, "#8b939c");
         SetIconColor(NavSettings, "#8b939c");
 
         // Set active color
-        switch (selectedIndex)
+        if (isHomeOrEstimate)
         {
-            case 0: SetIconColor(NavEstimate, "#3dc7eb"); break;
-            case 1: SetIconColor(NavBatch, "#3dc7eb"); break;
-            case 2: SetIconColor(NavHistory, "#3dc7eb"); break;
-            case 3: SetIconColor(NavSettings, "#3dc7eb"); break;
+            SetIconColor(NavSplit, "#3dc7eb");
+        }
+        else
+        {
+            switch (selectedIndex)
+            {
+                case 1: SetIconColor(NavBatch, "#3dc7eb"); break;
+                case 2: SetIconColor(NavHistory, "#3dc7eb"); break;
+                case 3: SetIconColor(NavSettings, "#3dc7eb"); break;
+            }
         }
     }
 
@@ -341,16 +586,55 @@ public sealed partial class MainWindow : Window
             {
                 if (child is FontIcon icon)
                 {
-                    icon.Foreground = GetSolidColorBrush(hex);
+                    icon.Foreground = UiThemeHelpers.GetBrush(hex);
                 }
             }
         }
     }
 
     // --- Console Overlay Logic ---
-    private void OnConsoleClose(object sender, RoutedEventArgs e) => ViewModel.IsConsoleOpen = false;
-    
-    private void OnConsoleClear(object sender, RoutedEventArgs e)
+    private static int NormalizeConsoleTab(int tabIndex) => tabIndex == 0 ? 0 : 4;
+
+    private List<ConsoleLogEntry> GetConsoleBuffer(int tabIndex)
+    {
+        int key = NormalizeConsoleTab(tabIndex);
+        if (!_consoleHistoryByTab.TryGetValue(key, out var list))
+        {
+            list = new List<ConsoleLogEntry>();
+            _consoleHistoryByTab[key] = list;
+        }
+        return list;
+    }
+
+    private void ClearConsoleForTab(int tabIndex)
+    {
+        GetConsoleBuffer(tabIndex).Clear();
+        if (NormalizeConsoleTab(ViewModel.SelectedNavIndex) == NormalizeConsoleTab(tabIndex))
+        {
+            ClearConsoleUiLines();
+        }
+    }
+
+    private void LogToConsoleForTab(int tabIndex, string message, string colorHex = "#aab1ba")
+    {
+        var entry = new ConsoleLogEntry(DateTime.Now.ToString("HH:mm:ss"), message, colorHex);
+        GetConsoleBuffer(tabIndex).Add(entry);
+        if (NormalizeConsoleTab(ViewModel.SelectedNavIndex) == NormalizeConsoleTab(tabIndex))
+        {
+            AppendConsoleUiLine(entry);
+        }
+    }
+
+    private void RenderConsoleForTab(int tabIndex)
+    {
+        ClearConsoleUiLines();
+        foreach (var entry in GetConsoleBuffer(tabIndex))
+        {
+            AppendConsoleUiLine(entry);
+        }
+    }
+
+    private void ClearConsoleUiLines()
     {
         // Keep only the blinking cursor
         if (ConsoleLines.Children.Count > 0)
@@ -361,7 +645,19 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private void OnConsoleClose(object sender, RoutedEventArgs e) => ViewModel.IsConsoleOpen = false;
+
+    private void OnConsoleClear(object sender, RoutedEventArgs e)
+    {
+        ClearConsoleForTab(ViewModel.SelectedNavIndex);
+    }
+
     public void LogToConsole(string message, string colorHex = "#aab1ba")
+    {
+        LogToConsoleForTab(ViewModel.SelectedNavIndex, message, colorHex);
+    }
+
+    private void AppendConsoleUiLine(ConsoleLogEntry entry)
     {
         var grid = new Grid { ColumnSpacing = 11 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -369,17 +665,17 @@ public sealed partial class MainWindow : Window
 
         var timeBlock = new TextBlock
         {
-            Text = DateTime.Now.ToString("HH:mm:ss"),
+            Text = entry.Timestamp,
             FontSize = 12,
-            Foreground = GetSolidColorBrush("#566069"),
+            Foreground = UiThemeHelpers.GetBrush("#566069"),
             FontFamily = new FontFamily("Cascadia Mono, Consolas")
         };
 
         var msgBlock = new TextBlock
         {
-            Text = message,
+            Text = entry.Message,
             FontSize = 12,
-            Foreground = GetSolidColorBrush(colorHex),
+            Foreground = UiThemeHelpers.GetBrush(entry.ColorHex),
             FontFamily = new FontFamily("Cascadia Mono, Consolas"),
             TextWrapping = TextWrapping.Wrap
         };
@@ -407,6 +703,7 @@ public sealed partial class MainWindow : Window
 
     private void OnConsoleDragStart(object sender, PointerRoutedEventArgs e)
     {
+        if (_resizeDirection != ResizeDirection.None) return;
         var pointerPoint = e.GetCurrentPoint(ConsoleCanvas);
         _pointerX = pointerPoint.Position.X;
         _pointerY = pointerPoint.Position.Y;
@@ -422,17 +719,14 @@ public sealed partial class MainWindow : Window
             double deltaX = pointerPoint.Position.X - _pointerX;
             double deltaY = pointerPoint.Position.Y - _pointerY;
 
-            double currentLeft = Canvas.GetLeft(ConsolePanel);
-            double currentTop = Canvas.GetTop(ConsolePanel);
+            double currentLeft = double.IsNaN(Canvas.GetLeft(ConsolePanel)) ? 312 : Canvas.GetLeft(ConsolePanel);
+            double currentTop = double.IsNaN(Canvas.GetTop(ConsolePanel)) ? 350 : Canvas.GetTop(ConsolePanel);
 
-            if (double.IsNaN(currentLeft)) currentLeft = 312;
-            if (double.IsNaN(currentTop)) currentTop = 350;
+            double maxLeft = ConsoleCanvas.ActualWidth > 0 ? Math.Max(0, ConsoleCanvas.ActualWidth - ConsolePanel.Width) : double.MaxValue;
+            double maxTop = ConsoleCanvas.ActualHeight > 0 ? Math.Max(0, ConsoleCanvas.ActualHeight - ConsolePanel.Height) : double.MaxValue;
 
-            double newLeft = currentLeft + deltaX;
-            double newTop = currentTop + deltaY;
-
-            Canvas.SetLeft(ConsolePanel, newLeft);
-            Canvas.SetTop(ConsolePanel, newTop);
+            Canvas.SetLeft(ConsolePanel, Math.Clamp(currentLeft + deltaX, 0, maxLeft));
+            Canvas.SetTop(ConsolePanel, Math.Clamp(currentTop + deltaY, 0, maxTop));
 
             _pointerX = pointerPoint.Position.X;
             _pointerY = pointerPoint.Position.Y;
@@ -445,31 +739,90 @@ public sealed partial class MainWindow : Window
         ((UIElement)sender).ReleasePointerCapture(e.Pointer);
     }
 
-    // Helper
-    private SolidColorBrush GetSolidColorBrush(string hex)
+    private void OnConsoleResizeStart(object sender, PointerRoutedEventArgs e)
     {
-        hex = hex.Replace("#", "");
-        byte a = 255;
-        byte r, g, b;
+        if (sender is not ResizeHandle handle || handle.Direction == ResizeDirection.None) return;
 
-        if (hex.Length == 8)
+        var pointerPoint = e.GetCurrentPoint(ConsoleCanvas);
+        _resizeDirection = handle.Direction;
+        _resizeStartPointerX = pointerPoint.Position.X;
+        _resizeStartPointerY = pointerPoint.Position.Y;
+        _resizeStartLeft = double.IsNaN(Canvas.GetLeft(ConsolePanel)) ? 312 : Canvas.GetLeft(ConsolePanel);
+        _resizeStartTop = double.IsNaN(Canvas.GetTop(ConsolePanel)) ? 350 : Canvas.GetTop(ConsolePanel);
+        _resizeStartWidth = double.IsNaN(ConsolePanel.Width) ? ConsolePanel.ActualWidth : ConsolePanel.Width;
+        _resizeStartHeight = double.IsNaN(ConsolePanel.Height) ? ConsolePanel.ActualHeight : ConsolePanel.Height;
+
+        handle.CapturePointer(e.Pointer);
+        e.Handled = true;
+    }
+
+    private void OnConsoleResize(object sender, PointerRoutedEventArgs e)
+    {
+        if (_resizeDirection == ResizeDirection.None) return;
+
+        var pos = e.GetCurrentPoint(ConsoleCanvas).Position;
+        double dx = pos.X - _resizeStartPointerX;
+        double dy = pos.Y - _resizeStartPointerY;
+
+        double canvasW = ConsoleCanvas.ActualWidth > 0 ? ConsoleCanvas.ActualWidth : 1600;
+        double canvasH = ConsoleCanvas.ActualHeight > 0 ? ConsoleCanvas.ActualHeight : 1000;
+
+        double newLeft = _resizeStartLeft;
+        double newTop = _resizeStartTop;
+        double newWidth = _resizeStartWidth;
+        double newHeight = _resizeStartHeight;
+
+        if (_resizeDirection is ResizeDirection.Right or ResizeDirection.TopRight or ResizeDirection.BottomRight)
         {
-            a = Convert.ToByte(hex.Substring(0, 2), 16);
-            r = Convert.ToByte(hex.Substring(2, 2), 16);
-            g = Convert.ToByte(hex.Substring(4, 2), 16);
-            b = Convert.ToByte(hex.Substring(6, 2), 16);
+            double maxW = Math.Max(MinConsoleWidth, canvasW - _resizeStartLeft);
+            newWidth = Math.Clamp(_resizeStartWidth + dx, MinConsoleWidth, maxW);
         }
-        else if (hex.Length == 6)
+        else if (_resizeDirection is ResizeDirection.Left or ResizeDirection.TopLeft or ResizeDirection.BottomLeft)
         {
-            r = Convert.ToByte(hex.Substring(0, 2), 16);
-            g = Convert.ToByte(hex.Substring(2, 2), 16);
-            b = Convert.ToByte(hex.Substring(4, 2), 16);
-        }
-        else
-        {
-            return new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            double maxW = Math.Max(MinConsoleWidth, _resizeStartLeft + _resizeStartWidth);
+            newWidth = Math.Clamp(_resizeStartWidth - dx, MinConsoleWidth, maxW);
+            newLeft = _resizeStartLeft + (_resizeStartWidth - newWidth);
         }
 
-        return new SolidColorBrush(Windows.UI.Color.FromArgb(a, r, g, b));
+        if (_resizeDirection is ResizeDirection.Bottom or ResizeDirection.BottomLeft or ResizeDirection.BottomRight)
+        {
+            double maxH = Math.Max(MinConsoleHeight, canvasH - _resizeStartTop);
+            newHeight = Math.Clamp(_resizeStartHeight + dy, MinConsoleHeight, maxH);
+        }
+        else if (_resizeDirection is ResizeDirection.Top or ResizeDirection.TopLeft or ResizeDirection.TopRight)
+        {
+            double maxH = Math.Max(MinConsoleHeight, _resizeStartTop + _resizeStartHeight);
+            newHeight = Math.Clamp(_resizeStartHeight - dy, MinConsoleHeight, maxH);
+            newTop = _resizeStartTop + (_resizeStartHeight - newHeight);
+        }
+
+        Canvas.SetLeft(ConsolePanel, newLeft);
+        Canvas.SetTop(ConsolePanel, newTop);
+        ConsolePanel.Width = newWidth;
+        ConsolePanel.Height = newHeight;
+        e.Handled = true;
+    }
+
+    private void OnConsoleResizeEnd(object sender, PointerRoutedEventArgs e)
+    {
+        if (_resizeDirection == ResizeDirection.None) return;
+        _resizeDirection = ResizeDirection.None;
+        ((UIElement)sender).ReleasePointerCapture(e.Pointer);
+        e.Handled = true;
+    }
+
+    private void OnConsoleCanvasSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (ConsoleCanvas.ActualWidth <= 0 || ConsoleCanvas.ActualHeight <= 0) return;
+
+        double w = Math.Min(ConsolePanel.Width, Math.Max(MinConsoleWidth, ConsoleCanvas.ActualWidth));
+        double h = Math.Min(ConsolePanel.Height, Math.Max(MinConsoleHeight, ConsoleCanvas.ActualHeight));
+        ConsolePanel.Width = w;
+        ConsolePanel.Height = h;
+
+        double left = double.IsNaN(Canvas.GetLeft(ConsolePanel)) ? 312 : Canvas.GetLeft(ConsolePanel);
+        double top = double.IsNaN(Canvas.GetTop(ConsolePanel)) ? 350 : Canvas.GetTop(ConsolePanel);
+        Canvas.SetLeft(ConsolePanel, Math.Clamp(left, 0, Math.Max(0, ConsoleCanvas.ActualWidth - w)));
+        Canvas.SetTop(ConsolePanel, Math.Clamp(top, 0, Math.Max(0, ConsoleCanvas.ActualHeight - h)));
     }
 }

@@ -1,4 +1,7 @@
+using System;
+using System.IO;
 using Microsoft.UI.Xaml;
+using RadiusXtract.ViewModels;
 
 namespace RadiusXtract;
 
@@ -10,16 +13,9 @@ public partial class App : Application
     public App()
     {
         this.InitializeComponent();
-        
-        // Log all unhandled exceptions to a file for debugging
-        this.UnhandledException += (s, e) =>
-        {
-            try
-            {
-                System.IO.File.WriteAllText("crash_log.txt", $"Exception: {e.Exception.Message}\nStack Trace:\n{e.Exception.StackTrace}");
-            }
-            catch { }
-        };
+
+        // Log all unhandled exceptions into %LocalAppData%\RadiusXtract
+        this.UnhandledException += (s, e) => WriteCrashLog("crash_log.txt", e.Exception);
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
@@ -31,8 +27,23 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            System.IO.File.WriteAllText("crash_log_startup.txt", $"Exception: {ex.Message}\nStack Trace:\n{ex.StackTrace}");
+            WriteCrashLog("crash_log_startup.txt", ex);
             throw;
+        }
+    }
+
+    private static void WriteCrashLog(string fileName, Exception ex)
+    {
+        try
+        {
+            Directory.CreateDirectory(SettingsViewModel.DataDirectoryPath);
+            string logPath = Path.Combine(SettingsViewModel.DataDirectoryPath, fileName);
+            string body = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] Exception: {ex.Message}\nStack Trace:\n{ex.StackTrace}\n";
+            File.WriteAllText(logPath, body);
+        }
+        catch
+        {
+            // Swallow secondary logging failures during crash handling
         }
     }
 }

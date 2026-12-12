@@ -2,10 +2,9 @@ namespace RadiusXtract.Models;
 
 public class PipeResult
 {
+    public bool HasFit => EstimatedRadius > 0 && InlierPoints > 0;
     public string FileName { get; set; } = "";
-    public double ActualRadius { get; set; }
     public double EstimatedRadius { get; set; }
-    public double PaperRadius { get; set; }
     public int TotalPoints { get; set; }
     public int InlierPoints { get; set; }
     public double Confidence { get; set; }

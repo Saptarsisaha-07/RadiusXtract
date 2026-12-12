@@ -25,6 +25,12 @@ crash_log*.txt
 *.tmp
 *.temp
 
+## Test results
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+
 ## Large archive / Legacy backups
 *.zip
 radiusxtract-20260619T175054Z-3-001/
@@ -34,6 +40,7 @@ radiusxtract-20260619T175054Z-3-001.zip
 *.pptx
 *.ppt
 *.pdf
+!RadiusXtract_User_Manual.pdf
 
 ## Python artifacts
 __pycache__/

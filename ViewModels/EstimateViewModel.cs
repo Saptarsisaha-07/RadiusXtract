@@ -1,5 +1,4 @@
 using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using RadiusXtract.Helpers;
 using RadiusXtract.Models;
 
@@ -9,13 +8,12 @@ public partial class EstimateViewModel : ObservableObject
 {
     // State: empty, idle, estimating, result
     [ObservableProperty] private string _estimateState = "idle";
-    [ObservableProperty] private string _selectedTab = "results";
     [ObservableProperty] private string _selectedUnit = "mm";
     [ObservableProperty] private double _pointSize = 1.0;
-    [ObservableProperty] private string _colorMode = "ai";
+    [ObservableProperty] private string _colorMode = "fit";
     [ObservableProperty] private bool _showOverlay = false;
-    [ObservableProperty] private bool _showOutliers;
-    [ObservableProperty] private bool _showGrid;
+    [ObservableProperty] private bool _showOutliers = false;
+    [ObservableProperty] private bool _showGrid = true;
     [ObservableProperty] private bool _autoRotate = true;
     [ObservableProperty] private bool _showAxisGizmo = true;
     [ObservableProperty] private bool _loadFullDensity;
@@ -24,16 +22,14 @@ public partial class EstimateViewModel : ObservableObject
     [ObservableProperty] private bool _invertZoom;
     [ObservableProperty] private int _estimateProgress;
 
-    [ObservableProperty] private PipeResult _currentResult = StubData.GetDefaultResult();
+    [ObservableProperty] private PipeResult _currentResult = new();
 
-    // AI Segregation Properties
-    [ObservableProperty] private bool _useAiSegregation = true;
-    [ObservableProperty] private string _engineHardware = "DirectML GPU";
-    [ObservableProperty] private string _aiStatusMessage = "Ready";
+    // Fit measurements
+    [ObservableProperty] private string _fitStatusMessage = "Ready";
     [ObservableProperty] private int _totalPoints;
     [ObservableProperty] private int _pipePointsCount;
     [ObservableProperty] private int _clutterPointsCount;
-    [ObservableProperty] private double _aiInferenceTimeMs;
+    [ObservableProperty] private double _fitTimeMs;
 
     public string RadiusDisplay => UnitConverter.Format(CurrentResult.EstimatedRadius, SelectedUnit);
     public string DiameterDisplay => UnitConverter.Format(CurrentResult.EstimatedRadius * 2, SelectedUnit);
@@ -52,28 +48,27 @@ public partial class EstimateViewModel : ObservableObject
     public string PipePointsDisplay => PipePointsCount.ToString("N0");
     public string ClutterPointsDisplay => ClutterPointsCount.ToString("N0");
     public string InlierPointsDisplay => CurrentResult.InlierPoints > 0 ? CurrentResult.InlierPoints.ToString("N0") : "0";
-    public string InferenceTimeDisplay => $"{AiInferenceTimeMs:F0} ms";
+    public string FitTimeDisplay => $"{FitTimeMs:F0} ms";
     public string SegregationSummary => TotalPoints > 0
-        ? $"{PipePointsCount:N0} pipe ({PipePointsCount * 100.0 / Math.Max(1, TotalPoints):F1}%) · {ClutterPointsCount:N0} clutter"
+        ? $"{PipePointsCount:N0} pipe ({PipePointsCount * 100.0 / Math.Max(1, TotalPoints):F1}%) · {ClutterPointsCount:N0} outliers"
         : "No points";
-    public string EngineLabel => "PointNet++ (AI Pipeline)";
+    public string AutoOrbitIconColor => AutoRotate ? "#3dc7eb" : "#8a929b";
+
+    partial void OnAutoRotateChanged(bool value)
+    {
+        OnPropertyChanged(nameof(AutoOrbitIconColor));
+    }
 
     public string AxisXDisplay => CurrentResult.AxisX.ToString("F3");
     public string AxisYDisplay => CurrentResult.AxisY.ToString("F3");
     public string AxisZDisplay => CurrentResult.AxisZ.ToString("F3");
     public string InclinationDisplay => $"{CurrentResult.Inclination:F1}°";
 
-    partial void OnUseAiSegregationChanged(bool value)
-    {
-        OnPropertyChanged(nameof(EngineLabel));
-    }
-
     partial void OnTotalPointsChanged(int value)
     {
         OnPropertyChanged(nameof(TotalPointsDisplay));
         OnPropertyChanged(nameof(SegregationSummary));
         OnPropertyChanged(nameof(HasPointCloud));
-        OnPropertyChanged(nameof(CanEstimate));
     }
 
     partial void OnPipePointsCountChanged(int value)
@@ -88,9 +83,9 @@ public partial class EstimateViewModel : ObservableObject
         OnPropertyChanged(nameof(SegregationSummary));
     }
 
-    partial void OnAiInferenceTimeMsChanged(double value)
+    partial void OnFitTimeMsChanged(double value)
     {
-        OnPropertyChanged(nameof(InferenceTimeDisplay));
+        OnPropertyChanged(nameof(FitTimeDisplay));
     }
 
     partial void OnCurrentResultChanged(PipeResult value)
@@ -113,13 +108,9 @@ public partial class EstimateViewModel : ObservableObject
     }
 
     public bool IsEmpty => EstimateState == "empty";
-    public bool IsIdle => EstimateState == "idle";
     public bool IsEstimating => EstimateState == "estimating";
     public bool HasPointCloud => TotalPoints > 0;
     public bool HasResult => EstimateState == "result";
-    public bool CanEstimate => HasPointCloud && !IsEstimating;
-    public bool ShowResults => SelectedTab == "results";
-    public bool ShowDisplay => SelectedTab == "display";
 
     partial void OnSelectedUnitChanged(string value)
     {
@@ -132,16 +123,8 @@ public partial class EstimateViewModel : ObservableObject
     partial void OnEstimateStateChanged(string value)
     {
         OnPropertyChanged(nameof(IsEmpty));
-        OnPropertyChanged(nameof(IsIdle));
         OnPropertyChanged(nameof(IsEstimating));
         OnPropertyChanged(nameof(HasResult));
-        OnPropertyChanged(nameof(CanEstimate));
-    }
-
-    partial void OnSelectedTabChanged(string value)
-    {
-        OnPropertyChanged(nameof(ShowResults));
-        OnPropertyChanged(nameof(ShowDisplay));
     }
 
     partial void OnPointSizeChanged(double value)
@@ -151,39 +134,11 @@ public partial class EstimateViewModel : ObservableObject
 
     // Added properties
     public string ActiveFileName { get; private set; } = "No file loaded";
-    public event EventHandler<string>? FileLoaded;
 
     public void SetActiveFileName(string fileName)
     {
         ActiveFileName = fileName;
         OnPropertyChanged(nameof(ActiveFileName));
-    }
-
-    [RelayCommand]
-    private void LoadDemo()
-    {
-        // kept for backwards compatibility or rename? 
-        // We will just rename to LoadFile internally, but let's just make a new method.
-    }
-
-    public void LoadFile(string filePath)
-    {
-        SetActiveFileName(System.IO.Path.GetFileName(filePath));
-        TotalPoints = 0;
-        ShowOverlay = false;
-        ShowOutliers = false;
-        EstimateState = "idle";
-        
-        FileLoaded?.Invoke(this, filePath);
-    }
-
-    public event EventHandler? EstimateRequested;
-
-    [RelayCommand]
-    private void RunEstimate()
-    {
-        if (EstimateState == "estimating") return;
-        EstimateRequested?.Invoke(this, EventArgs.Empty);
     }
 
     public string GetReportText()
@@ -192,26 +147,22 @@ public partial class EstimateViewModel : ObservableObject
         sb.AppendLine("=== RadiusXtract Estimation Report ===");
         sb.AppendLine($"File: {ActiveFileName}");
         sb.AppendLine($"Date: {System.DateTime.Now:yyyy-MM-dd HH:mm:ss}");
-        sb.AppendLine($"Engine: {EngineLabel}");
+        sb.AppendLine("Engine: RANSAC cylinder fitting");
         sb.AppendLine();
-        if (UseAiSegregation)
-        {
-            sb.AppendLine("--- AI PointNet++ Segregation ---");
-            sb.AppendLine($"Hardware: {EngineHardware}");
-            sb.AppendLine($"Inference Time: {InferenceTimeDisplay}");
-            sb.AppendLine($"Total Points: {TotalPointsDisplay}");
-            sb.AppendLine($"Pipe Surface Points: {PipePointsDisplay} ({PipePointsCount * 100.0 / Math.Max(1, TotalPoints):F1}%)");
-            sb.AppendLine($"Clutter Rejected: {ClutterPointsDisplay}");
-            sb.AppendLine();
-        }
+        sb.AppendLine("--- Pipe Surface & Outlier Breakdown ---");
+        sb.AppendLine($"Fit time: {FitTimeDisplay}");
+        sb.AppendLine($"Total Points: {TotalPointsDisplay}");
+        sb.AppendLine($"Pipe Surface Points: {PipePointsDisplay} ({PipePointsCount * 100.0 / Math.Max(1, TotalPoints):F1}%)");
+        sb.AppendLine($"Outliers: {ClutterPointsDisplay}");
+        sb.AppendLine();
         sb.AppendLine("--- Measurements ---");
-        sb.AppendLine($"Estimated Radius: {RadiusDisplay}");
-        sb.AppendLine($"Diameter: {DiameterDisplay}");
-        sb.AppendLine($"Length / Extent: {LengthDisplay}");
+        sb.AppendLine($"Estimated Radius: {RadiusDisplay} {SelectedUnit}");
+        sb.AppendLine($"Diameter: {DiameterDisplay} {SelectedUnit}");
+        sb.AppendLine($"Length / Extent: {LengthDisplay} {SelectedUnit}");
         sb.AppendLine();
         sb.AppendLine("--- Fit Quality ---");
-        sb.AppendLine($"RMS Error: {RmsDisplay}");
-        sb.AppendLine($"Fit Confidence: {ConfidenceDisplay}");
+        sb.AppendLine($"RMS Error: {RmsDisplay} {SelectedUnit}");
+        sb.AppendLine($"Fit score (heuristic): {ConfidenceDisplay}");
         sb.AppendLine($"Inlier Points: {CurrentResult.InlierPoints:N0} / {CurrentResult.TotalPoints:N0}");
         sb.AppendLine();
         sb.AppendLine("--- Orientation ---");

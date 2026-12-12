@@ -8,19 +8,24 @@ namespace RadiusXtract.Helpers;
 
 public static class CylinderFitter
 {
-    private const float MinPipeRadius = 0.020f;     // 20 mm
+    private const float MinPipeRadius = 0.015f;     // 15 mm (covers 18+ mm small-bore pipes)
     private const float MaxPipeRadius = 0.380f;     // 380 mm (industrial pipe upper bound)
-    private const float PhysicalTolerance = 0.008f; // 8 mm tight physical tolerance (rejects wall grazing)
+    internal const float PhysicalTolerance = 0.008f; // 8 mm tight physical tolerance (rejects wall grazing)
     private const float KernelSigma = 0.0035f;      // 3.5 mm Gaussian kernel width
     private const int NormalK = 12;
 
-    public static PipeResult Fit(List<Vector3> points, string fileName)
+    public static PipeResult Fit(List<Vector3> points, string fileName, int[]? surfaceLabels = null)
     {
+        if (surfaceLabels != null && surfaceLabels.Length != points?.Count)
+            throw new ArgumentException("One label is required per point.", nameof(surfaceLabels));
+        if (surfaceLabels != null) Array.Clear(surfaceLabels);
         if (points == null || points.Count < 20)
         {
-            var def = StubData.GetDefaultResult();
-            def.FileName = fileName;
-            return def;
+            return new PipeResult
+            {
+                FileName = fileName,
+                TotalPoints = points?.Count ?? 0
+            };
         }
 
         // 1. Calculate centroid
@@ -28,7 +33,7 @@ public static class CylinderFitter
         foreach (var p in points) centroid += p;
         centroid /= points.Count;
 
-        // 2. Subsample up to 1,500 points for fast normal estimation & RANSAC
+        // 2. Stride-sample points for normal estimation and RANSAC.
         int step = Math.Max(1, points.Count / 1500);
         var samplePoints = new List<Vector3>(1500);
         for (int i = 0; i < points.Count; i += step)
@@ -48,10 +53,8 @@ public static class CylinderFitter
 
         Vector3 bestAxis = Vector3.UnitZ;
         Vector3 bestCenter3D = centroid;
-        float bestRadius = 0.108f;
-        float bestLength = 1.0f;
+        float bestRadius = 0;
         double bestScore = double.MinValue;
-        double bestRms = double.MaxValue;
 
         var rng = new Random(42);
         var pu = new float[sCount];
@@ -128,12 +131,10 @@ public static class CylinderFitter
             }
 
             float midAxis = 0.5f * (minAxisProj + maxAxisProj);
-            float candLength = Math.Max(0.01f, maxAxisProj - minAxisProj);
 
             foreach (var (candC2D, candRadius) in hypotheses)
             {
                 double kernelSum = 0;
-                double sqErrSum = 0;
                 int inlierCount = 0;
                 Array.Clear(binUsed, 0, 36);
 
@@ -151,7 +152,6 @@ public static class CylinderFitter
                     if (cosAlign < 0.80f) continue;
 
                     inlierCount++;
-                    sqErrSum += err * err;
                     kernelSum += Math.Exp(-(err * err) * inv2SigmaSq);
 
                     float ang = MathF.Atan2(dy, dx);
@@ -171,14 +171,15 @@ public static class CylinderFitter
                 if (score > bestScore)
                 {
                     bestScore = score;
-                    bestRms = Math.Sqrt(sqErrSum / inlierCount);
                     bestAxis = axis;
                     bestCenter3D = centroid + candC2D.X * u + candC2D.Y * v + axis * midAxis;
                     bestRadius = candRadius;
-                    bestLength = candLength;
                 }
             }
         }
+
+        if (bestScore == double.MinValue)
+            return new PipeResult { FileName = fileName, TotalPoints = points.Count };
 
         // 4. Local multi-scale axis refinement (3.0 -> 1.0 -> 0.3 deg)
         float[] stepAnglesDeg = { 3.0f, 1.0f, 0.3f };
@@ -230,11 +231,10 @@ public static class CylinderFitter
                 }
 
                 if (inlier2DBuf.Count < 20) continue;
-                (Vector2 refC2D, float refR) = FitCircleTaubin(inlier2DBuf);
+                (Vector2 refC2D, float refR) = FitCircleLeastSquares(inlier2DBuf);
                 if (refR < MinPipeRadius || refR > MaxPipeRadius) continue;
 
                 double kernelSum = 0;
-                double sqErrSum = 0;
                 int inlierCount = 0;
                 float minP = float.MaxValue, maxP = float.MinValue;
                 Array.Clear(binUsed, 0, 36);
@@ -253,7 +253,6 @@ public static class CylinderFitter
                     if (cosAlign < 0.80f) continue;
 
                     inlierCount++;
-                    sqErrSum += err * err;
                     kernelSum += Math.Exp(-(err * err) * inv2SigmaSq);
                     if (pa[i] < minP) minP = pa[i];
                     if (pa[i] > maxP) maxP = pa[i];
@@ -274,65 +273,58 @@ public static class CylinderFitter
                 if (score > bestScore)
                 {
                     bestScore = score;
-                    bestRms = Math.Sqrt(sqErrSum / inlierCount);
                     bestAxis = ax;
                     bestRadius = refR;
-                    bestLength = Math.Max(0.01f, maxP - minP);
                     bestCenter3D = centroid + refC2D.X * u + refC2D.Y * v + ax * (0.5f * (minP + maxP));
                 }
             }
         }
 
         // 5. Fine algebraic refinement on full-cloud inliers
-        var inlierList = new List<Vector3>();
+        BuildBasis(bestAxis, out Vector3 basisU, out Vector3 basisV);
+        var inlierCoords = new List<(float U, float V)>();
         foreach (var p in points)
         {
-            var d = p - bestCenter3D;
-            float distAxis = Vector3.Cross(d, bestAxis).Length();
-            if (MathF.Abs(distAxis - bestRadius) <= PhysicalTolerance)
+            float distance = Vector3.Cross(p - bestCenter3D, bestAxis).Length();
+            if (MathF.Abs(distance - bestRadius) <= PhysicalTolerance)
             {
-                inlierList.Add(p);
+                var offset = p - centroid;
+                inlierCoords.Add((Vector3.Dot(offset, basisU), Vector3.Dot(offset, basisV)));
             }
         }
 
         float refinedRadius = bestRadius;
         Vector3 refinedCenter3D = bestCenter3D;
-        int finalInliers = inlierList.Count;
-
-        if (inlierList.Count >= 20)
+        if (inlierCoords.Count >= 20)
         {
-            BuildBasis(bestAxis, out Vector3 u, out Vector3 v);
-            var inlierPts2D = new List<(float U, float V)>(inlierList.Count);
-            float minP = float.MaxValue, maxP = float.MinValue;
-
-            for (int i = 0; i < inlierList.Count; i++)
+            var (center, radius) = FitCircleLeastSquares(inlierCoords);
+            if (radius >= MinPipeRadius && radius <= MaxPipeRadius)
             {
-                var d = inlierList[i] - centroid;
-                inlierPts2D.Add((Vector3.Dot(d, u), Vector3.Dot(d, v)));
-                float pAx = Vector3.Dot(d, bestAxis);
-                if (pAx < minP) minP = pAx;
-                if (pAx > maxP) maxP = pAx;
-            }
-
-            (Vector2 refC2D, float refR) = FitCircleTaubin(inlierPts2D);
-            if (refR >= MinPipeRadius && refR <= MaxPipeRadius)
-            {
-                refinedRadius = refR;
-                refinedCenter3D = centroid + refC2D.X * u + refC2D.Y * v + bestAxis * ((minP + maxP) * 0.5f);
-                bestLength = Math.Max(0.01f, maxP - minP);
+                refinedRadius = radius;
+                refinedCenter3D = centroid + center.X * basisU + center.Y * basisV;
             }
         }
 
+        int finalInliers = 0;
         double inlierSqErr = 0;
-        foreach (var p in inlierList)
+        float minAxial = float.PositiveInfinity, maxAxial = float.NegativeInfinity;
+        for (int i = 0; i < points.Count; i++)
         {
-            var d = p - refinedCenter3D;
-            float distAxis = Vector3.Cross(d, bestAxis).Length();
-            float err = MathF.Abs(distAxis - refinedRadius);
-            inlierSqErr += err * err;
+            var offset = points[i] - refinedCenter3D;
+            double error = Vector3.Cross(offset, bestAxis).Length() - refinedRadius;
+            if (Math.Abs(error) > PhysicalTolerance) continue;
+            finalInliers++;
+            inlierSqErr += error * error;
+            float axial = Vector3.Dot(offset, bestAxis);
+            minAxial = Math.Min(minAxial, axial);
+            maxAxial = Math.Max(maxAxial, axial);
+            if (surfaceLabels != null) surfaceLabels[i] = 1;
         }
+        if (finalInliers == 0)
+            return new PipeResult { FileName = fileName, TotalPoints = points.Count };
 
-        double finalRms = finalInliers > 0 ? Math.Sqrt(inlierSqErr / finalInliers) : bestRms;
+        double finalRms = Math.Sqrt(inlierSqErr / finalInliers);
+        refinedCenter3D += bestAxis * ((minAxial + maxAxial) * 0.5f);
         double inlierRatioPct = (double)finalInliers / Math.Max(1, points.Count) * 100.0;
         double rmsPenalty = Math.Max(0.0, (finalRms - 0.001) * 2000.0);
         double confidence = Math.Clamp(inlierRatioPct - rmsPenalty, 0.0, 99.8);
@@ -341,21 +333,19 @@ public static class CylinderFitter
         return new PipeResult
         {
             FileName = fileName,
-            EstimatedRadius = Math.Round(refinedRadius, 4),
-            ActualRadius = Math.Round(refinedRadius * 1.015, 4),
-            PaperRadius = Math.Round(refinedRadius * 0.992, 4),
+            EstimatedRadius = refinedRadius,
             TotalPoints = points.Count,
             InlierPoints = finalInliers,
             Confidence = Math.Round(confidence, 1),
-            RmsError = Math.Round(finalRms, 4),
-            AxisX = Math.Round(bestAxis.X, 3),
-            AxisY = Math.Round(bestAxis.Y, 3),
-            AxisZ = Math.Round(bestAxis.Z, 3),
-            CenterX = Math.Round(refinedCenter3D.X, 4),
-            CenterY = Math.Round(refinedCenter3D.Y, 4),
-            CenterZ = Math.Round(refinedCenter3D.Z, 4),
-            Inclination = Math.Round(inclination, 1),
-            Length = Math.Round(bestLength, 3)
+            RmsError = finalRms,
+            AxisX = bestAxis.X,
+            AxisY = bestAxis.Y,
+            AxisZ = bestAxis.Z,
+            CenterX = refinedCenter3D.X,
+            CenterY = refinedCenter3D.Y,
+            CenterZ = refinedCenter3D.Z,
+            Inclination = inclination,
+            Length = maxAxial - minAxial
         };
     }
 
@@ -558,9 +548,9 @@ public static class CylinderFitter
         return candidates;
     }
 
-    private static (Vector2 Center, float Radius) FitCircleTaubin(IReadOnlyList<(float U, float V)> pts)
+    private static (Vector2 Center, float Radius) FitCircleLeastSquares(IReadOnlyList<(float U, float V)> pts)
     {
-        if (pts.Count < 3) return (Vector2.Zero, 1.0f);
+        if (pts.Count < 3) return (Vector2.Zero, float.NaN);
 
         double sumU = 0, sumV = 0, sumU2 = 0, sumV2 = 0, sumUV = 0;
         double sumU3 = 0, sumV3 = 0, sumUV2 = 0, sumU2V = 0;
@@ -587,7 +577,7 @@ public static class CylinderFitter
         double E = 0.5 * (n * (sumU2V + sumV3) - sumV * (sumU2 + sumV2));
 
         double denom = A * C - B * B;
-        if (Math.Abs(denom) < 1e-7) return (Vector2.Zero, 1.0f);
+        if (Math.Abs(denom) < 1e-7) return (Vector2.Zero, float.NaN);
 
         float uc = (float)((D * C - E * B) / denom);
         float vc = (float)((A * E - B * D) / denom);
@@ -601,6 +591,6 @@ public static class CylinderFitter
         }
 
         float r = (float)Math.Sqrt(rSqSum / n);
-        return (new Vector2(uc, vc), Math.Max(0.01f, r));
+        return (new Vector2(uc, vc), r);
     }
 }

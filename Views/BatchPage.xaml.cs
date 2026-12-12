@@ -14,9 +14,9 @@ using RadiusXtract.Helpers;
 using RadiusXtract.Models;
 using RadiusXtract.Services;
 using RadiusXtract.ViewModels;
-using Windows.Storage.Pickers;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Storage;
 using Windows.UI;
-using WinRT.Interop;
 
 namespace RadiusXtract.Views;
 
@@ -25,7 +25,9 @@ public sealed partial class BatchPage : UserControl
     public BatchViewModel ViewModel { get; } = new();
     public string DefaultUnit { get; set; } = "mm";
 
-    public event EventHandler<(PipeResult Result, int TotalPoints, string Method)>? BatchItemCompleted;
+    private CancellationTokenSource? _batchCts;
+
+    public event EventHandler<(PipeResult Result, int TotalPoints, string Method, string FilePath)>? BatchItemCompleted;
     public event EventHandler<BatchFileItem>? InspectItemRequested;
 
     public BatchPage()
@@ -38,11 +40,23 @@ public sealed partial class BatchPage : UserControl
         DefaultUnit = unit;
         foreach (var item in ViewModel.Files)
         {
-            if (item.FitResult != null)
+            if (item.PipeResults.Count > 0)
             {
-                item.RadiusDisplay = $"{UnitConverter.Format(item.FitResult.EstimatedRadius, DefaultUnit)} {DefaultUnit}";
+                item.RadiusDisplay = FormatRadiusDisplay(item.PipeResults, DefaultUnit);
             }
+
         }
+    }
+
+    private static string FormatRadiusDisplay(IReadOnlyList<PipeResult> results, string unit)
+    {
+        if (results.Count > 1)
+        {
+            double minR = results.Min(r => r.EstimatedRadius);
+            double maxR = results.Max(r => r.EstimatedRadius);
+            return $"{UnitConverter.Format(minR, unit)}–{UnitConverter.Format(maxR, unit)} {unit}";
+        }
+        return $"{UnitConverter.Format(results[0].EstimatedRadius, unit)} {unit}";
     }
 
     private void OnInspectItemClick(object sender, RoutedEventArgs e)
@@ -53,80 +67,160 @@ public sealed partial class BatchPage : UserControl
         }
     }
 
+    private async void OnReplaceItemClick(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.IsProcessing) return;
+        if (sender is not FrameworkElement fe || fe.DataContext is not BatchFileItem item) return;
+
+        var file = await PointCloudPickerHelper.PickSingleScanAsync();
+        if (file == null) return;
+
+        if (ViewModel.Files.Any(f => !ReferenceEquals(f, item) && string.Equals(f.FilePath, file.Path, StringComparison.OrdinalIgnoreCase)))
+            return;
+
+        item.ReplaceWithFile(file.Path);
+        ViewModel.NotifyStatsChanged();
+    }
+
+    private void OnRemoveItemClick(object sender, RoutedEventArgs e)
+    {
+        if (ViewModel.IsProcessing) return;
+        if (sender is FrameworkElement fe && fe.DataContext is BatchFileItem item)
+        {
+            ViewModel.Files.Remove(item);
+        }
+    }
+
     private void OnClearClick(object sender, RoutedEventArgs e)
     {
         if (ViewModel.IsProcessing) return;
         ViewModel.Files.Clear();
     }
 
+    public void AddFilesDialog() => OnAddFilesClick(this, new RoutedEventArgs());
+
     private async void OnAddFilesClick(object sender, RoutedEventArgs e)
     {
-        var picker = new FileOpenPicker();
-        picker.ViewMode = PickerViewMode.List;
-        picker.SuggestedStartLocation = PickerLocationId.Downloads;
-        picker.FileTypeFilter.Add(".pcd");
-        picker.FileTypeFilter.Add(".laz");
-        picker.FileTypeFilter.Add(".las");
-        picker.FileTypeFilter.Add(".ply");
-        picker.FileTypeFilter.Add(".xyz");
-        picker.FileTypeFilter.Add(".pts");
-        picker.FileTypeFilter.Add(".txt");
-        picker.FileTypeFilter.Add(".e57");
+        if (ViewModel.IsProcessing) return;
 
-        var window = (Application.Current as App)?.MainWindow;
-        if (window != null)
+        var files = await PointCloudPickerHelper.PickMultipleScansAsync();
+        if (files.Count == 0) return;
+
+        AddFilePathsToQueue(files.Select(f => f.Path));
+    }
+
+    private void OnDragOver(object sender, DragEventArgs e)
+    {
+        e.AcceptedOperation = e.DataView.Contains(StandardDataFormats.StorageItems) && !ViewModel.IsProcessing
+            ? DataPackageOperation.Copy
+            : DataPackageOperation.None;
+        if (e.AcceptedOperation == DataPackageOperation.Copy)
         {
-            InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(window));
+            e.DragUIOverride.Caption = "Add scans to batch queue";
+            e.DragUIOverride.IsCaptionVisible = true;
+            e.DragUIOverride.IsContentVisible = true;
         }
+    }
 
-        var files = await picker.PickMultipleFilesAsync();
-        if (files == null || files.Count == 0) return;
+    private async void OnDrop(object sender, DragEventArgs e)
+    {
+        if (ViewModel.IsProcessing || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        var items = await e.DataView.GetStorageItemsAsync();
+        if (items == null || items.Count == 0) return;
 
-        foreach (var file in files)
+        var paths = items
+            .OfType<StorageFile>()
+            .Select(f => f.Path)
+            .Where(p => LidarConversionService.Instance.IsSupportedFormat(p));
+
+        AddFilePathsToQueue(paths);
+    }
+
+    private void AddFilePathsToQueue(IEnumerable<string> paths)
+    {
+        bool addedAny = false;
+        foreach (string path in paths)
         {
-            if (ViewModel.Files.Any(f => string.Equals(f.FilePath, file.Path, StringComparison.OrdinalIgnoreCase)))
+            if (string.IsNullOrWhiteSpace(path)) continue;
+            if (ViewModel.Files.Any(f => string.Equals(f.FilePath, path, StringComparison.OrdinalIgnoreCase)))
                 continue;
 
             ViewModel.Files.Add(new BatchFileItem
             {
-                FilePath = file.Path,
-                FileName = Path.GetFileName(file.Path),
+                FilePath = path,
+                FileName = Path.GetFileName(path),
                 PointCount = "-",
+                PipeCountDisplay = "-",
                 Status = "Queued",
-                RadiusDisplay = "-"
+                RadiusDisplay = "-",
+                CanModify = !ViewModel.IsProcessing
             });
+            addedAny = true;
         }
-        ViewModel.NotifyStatsChanged();
+
+        if (addedAny)
+        {
+            ViewModel.NotifyStatsChanged();
+        }
+    }
+
+    private void OnStopBatchClick(object sender, RoutedEventArgs e)
+    {
+        if (!ViewModel.IsProcessing || _batchCts == null) return;
+        ViewModel.IsCancelling = true;
+        _batchCts.Cancel();
     }
 
     private async void OnStartBatchClick(object sender, RoutedEventArgs e)
     {
         if (ViewModel.IsProcessing) return;
 
-        var queued = ViewModel.Files.Where(f => f.Status == "Queued").ToList();
+        var queued = ViewModel.Files.Where(f => f.Status is "Queued" or "Error").ToList();
         if (queued.Count == 0) return;
 
         bool? useParallel = await PromptProcessingModeAsync(queued.Count);
         if (useParallel == null) return;
 
+        foreach (var item in queued)
+        {
+            if (item.Status == "Error")
+            {
+                item.ResetToQueued();
+            }
+        }
+        ViewModel.NotifyStatsChanged();
+
+        _batchCts = new CancellationTokenSource();
+        CancellationToken ct = _batchCts.Token;
+        ViewModel.IsCancelling = false;
         ViewModel.IsProcessing = true;
 
         try
         {
+            await Task.Run(() => DeepSegEngine.Instance.Initialize(), ct);
+
             if (useParallel.Value)
             {
-                await RunBatchParallelAsync(queued);
+                await RunBatchParallelAsync(queued, ct);
             }
             else
             {
                 foreach (var item in queued)
                 {
-                    await ProcessItemOnQueueAsync(item);
+                    if (ct.IsCancellationRequested) break;
+                    await ProcessItemOnQueueAsync(item, ct);
                 }
             }
         }
+        catch (OperationCanceledException)
+        {
+            // Remaining items stay Queued
+        }
         finally
         {
+            _batchCts?.Dispose();
+            _batchCts = null;
+            ViewModel.IsCancelling = false;
             ViewModel.IsProcessing = false;
             ViewModel.NotifyStatsChanged();
         }
@@ -135,13 +229,13 @@ public sealed partial class BatchPage : UserControl
     private async Task<bool?> PromptProcessingModeAsync(int fileCount)
     {
         var (sequentialCard, sequentialRadio) = CreateModeOptionCard(
-            "Sequential (One-by-one queue)",
-            "Processes one pipe after another in order. Keeps CPU and memory usage low so your computer stays responsive.",
+            "Sequential",
+            "One file at a time · Lower CPU & memory usage",
             isChecked: true);
 
         var (parallelCard, parallelRadio) = CreateModeOptionCard(
-            "Parallel (Simultaneous)",
-            "Processes multiple pipes at the same time for faster total completion. Places heavier load on CPU and memory.",
+            "Parallel",
+            "Multiple files at once · Faster completion",
             isChecked: false);
 
         void SyncCardBorders()
@@ -166,7 +260,7 @@ public sealed partial class BatchPage : UserControl
             {
                 new TextBlock
                 {
-                    Text = $"Ready to process {fileCount} queued {(fileCount == 1 ? "file" : "files")}. Choose a processing mode:",
+                    Text = $"{fileCount} {(fileCount == 1 ? "file" : "files")} queued:",
                     TextWrapping = TextWrapping.Wrap,
                     FontSize = 13,
                     Foreground = new SolidColorBrush(Color.FromArgb(255, 194, 200, 207)),
@@ -181,7 +275,7 @@ public sealed partial class BatchPage : UserControl
         {
             XamlRoot = this.XamlRoot,
             RequestedTheme = ElementTheme.Dark,
-            Title = "Choose batch processing mode",
+            Title = "Batch processing mode",
             Content = contentPanel,
             PrimaryButtonText = "Start",
             CloseButtonText = "Cancel",
@@ -234,27 +328,28 @@ public sealed partial class BatchPage : UserControl
         return (card, radio);
     }
 
-    private async Task RunBatchParallelAsync(List<BatchFileItem> queued)
+    private async Task RunBatchParallelAsync(List<BatchFileItem> queued, CancellationToken ct)
     {
-        // Pre-initialize the ONNX segmentation model once before concurrent workers start.
-        try
-        {
-            await Task.Run(() => DeepSegEngine.Instance.Initialize());
-        }
-        catch
-        {
-            // Individual items handle AI fallback cleanly if model initialization fails.
-        }
-
         int maxConcurrency = Math.Clamp(Environment.ProcessorCount / 2, 2, 4);
         using var gate = new SemaphoreSlim(maxConcurrency, maxConcurrency);
 
         var tasks = queued.Select(async item =>
         {
-            await gate.WaitAsync();
             try
             {
-                await ProcessItemOnQueueAsync(item);
+                await gate.WaitAsync(ct);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            try
+            {
+                if (!ct.IsCancellationRequested)
+                {
+                    await ProcessItemOnQueueAsync(item, ct);
+                }
             }
             finally
             {
@@ -265,9 +360,12 @@ public sealed partial class BatchPage : UserControl
         await Task.WhenAll(tasks);
     }
 
-    private async Task ProcessItemOnQueueAsync(BatchFileItem item)
+    private async Task ProcessItemOnQueueAsync(BatchFileItem item, CancellationToken ct)
     {
+        if (ct.IsCancellationRequested) return;
+
         item.Status = "Processing";
+        item.PipeCountDisplay = "-";
         item.StatusColor = "#3dc7eb";
         item.StatusBg = "#243DC7EB";
         item.DotColor = "#3dc7eb";
@@ -276,24 +374,38 @@ public sealed partial class BatchPage : UserControl
 
         try
         {
-            var outcome = await ProcessSingleFileAsync(item.FilePath);
+            var outcome = await ProcessSingleFileAsync(item.FilePath, ct);
+            ct.ThrowIfCancellationRequested();
+
             item.ConvertedPcdPath = outcome.ConvertedPcdPath;
-            item.FitResult = outcome.Result;
-            item.RawLabels = outcome.Labels;
-            item.InferenceTimeMs = outcome.InferenceTimeMs;
-            item.EngineHardware = outcome.EngineHardware;
+            item.PipeResults = outcome.Results;
             item.PointCount = outcome.TotalPoints.ToString("N0");
-            item.RadiusDisplay = $"{UnitConverter.Format(outcome.Result.EstimatedRadius, DefaultUnit)} {DefaultUnit}";
+            item.PipeCountDisplay = outcome.ClusterCount.ToString();
+            item.RadiusDisplay = FormatRadiusDisplay(outcome.Results, DefaultUnit);
+
             item.Status = "Done";
             item.StatusColor = "#6fe0a3";
             item.StatusBg = "#244CD18C";
             item.DotColor = "#6fe0a3";
             item.Progress = 100;
-            BatchItemCompleted?.Invoke(this, (outcome.Result, outcome.TotalPoints, "AI + RANSAC"));
+
+            foreach (var res in outcome.Results)
+            {
+                BatchItemCompleted?.Invoke(this, (res, res.TotalPoints > 0 ? res.TotalPoints : outcome.TotalPoints, outcome.EngineMode, item.FilePath));
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            item.ResetToQueued();
+        }
+        catch (Exception) when (ct.IsCancellationRequested)
+        {
+            item.ResetToQueued();
         }
         catch
         {
             item.Status = "Error";
+            item.PipeCountDisplay = "-";
             item.StatusColor = "#f5705a";
             item.StatusBg = "#24F5705A";
             item.DotColor = "#f5705a";
@@ -304,13 +416,13 @@ public sealed partial class BatchPage : UserControl
         ViewModel.NotifyStatsChanged();
     }
 
-    private static async Task<(PipeResult Result, int TotalPoints, string ConvertedPcdPath, int[] Labels, long InferenceTimeMs, string EngineHardware)> ProcessSingleFileAsync(string filePath)
+    private static async Task<(List<PipeResult> Results, int TotalPoints, string ConvertedPcdPath, string EngineMode, int ClusterCount)> ProcessSingleFileAsync(string filePath, CancellationToken ct)
     {
-        var sw = System.Diagnostics.Stopwatch.StartNew();
         string pcdPath = filePath;
         if (LidarConversionService.Instance.RequiresConversion(filePath))
         {
-            var conv = await LidarConversionService.Instance.ConvertToPcdAsync(filePath);
+            var conv = await LidarConversionService.Instance.ConvertToPcdAsync(filePath, null, ct);
+            ct.ThrowIfCancellationRequested();
             if (!conv.Success)
             {
                 throw new InvalidOperationException(conv.ErrorMessage ?? "Conversion failed");
@@ -318,39 +430,46 @@ public sealed partial class BatchPage : UserControl
             pcdPath = conv.ConvertedPcdPath;
         }
 
-        var points = await Task.Run(() => PcdReader.Read(pcdPath));
+        ct.ThrowIfCancellationRequested();
+        var (points, totalFilePoints) = await Task.Run(() =>
+        {
+            var sample = PcdReader.Read(pcdPath, PcdReader.DefaultMaxLoadPoints, out int count);
+            return (sample, count);
+        }, ct);
         if (points.Count == 0)
         {
             throw new InvalidOperationException("No points found");
         }
 
-        int[] labels;
-        string hardware;
-        List<Vector3> pointsToFit = points;
-        try
+        // Run PointNet++ ONNX segmentation + PipeSplitter multi-pipe clustering & RANSAC
+        const int splitSampleLimit = 45_000;
+        List<Vector3> splitSample = PcdReader.Downsample(points, splitSampleLimit);
+
+        ct.ThrowIfCancellationRequested();
+        var split = await PipeSplitter.SplitWithDeepSegAsync(splitSample, null, ct);
+        string baseFileName = Path.GetFileName(filePath);
+        var results = new List<PipeResult>();
+
+        if (split.Clusters.Count > 0)
         {
-            labels = await DeepSegEngine.Instance.PredictLabelsAsync(points, cellSize: 0.5f, maxPoints: 2048);
-            hardware = DeepSegEngine.Instance.UsedDirectML ? "DirectML GPU" : "CPU Multi-Thread";
-            var filtered = new List<Vector3>(points.Count);
-            for (int i = 0; i < points.Count; i++)
+            foreach (var cluster in split.Clusters)
             {
-                if (labels[i] == 1) filtered.Add(points[i]);
+                ct.ThrowIfCancellationRequested();
+                var iso = PipeSplitter.ExtractIsolatedPoints(splitSample, split, cluster.ClusterId);
+                string labelName = split.Clusters.Count > 1 ? $"{baseFileName} · {cluster.DisplayName}" : baseFileName;
+                var fit = await Task.Run(() => CylinderFitter.Fit(iso, labelName), ct);
+                if (!fit.HasFit) throw new InvalidOperationException("No cylinder fit for the detected cluster.");
+                results.Add(fit);
             }
-            if (filtered.Count >= 100)
-            {
-                pointsToFit = filtered;
-            }
-        }
-        catch
-        {
-            labels = new int[points.Count];
-            Array.Fill(labels, 1);
-            hardware = "CPU Fallback";
-            pointsToFit = points;
+
+            return (results, totalFilePoints, pcdPath, "PointNet++ + Clustering + RANSAC", split.Clusters.Count);
         }
 
-        var fitResult = await Task.Run(() => CylinderFitter.Fit(pointsToFit, Path.GetFileName(filePath)));
-        sw.Stop();
-        return (fitResult, points.Count, pcdPath, labels, sw.ElapsedMilliseconds, hardware);
+        // Fallback if no distinct cluster met strict split rules
+        ct.ThrowIfCancellationRequested();
+        var fallbackFit = await Task.Run(() => CylinderFitter.Fit(points, baseFileName), ct);
+        if (!fallbackFit.HasFit) throw new InvalidOperationException("No cylinder fit for this scan.");
+        results.Add(fallbackFit);
+        return (results, totalFilePoints, pcdPath, "PointNet++ + RANSAC Fallback", 0);
     }
 }

@@ -3,7 +3,10 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
-    <Version>3.0.0</Version>
+    <Version>4.2.1</Version>
+    <AssemblyVersion>4.2.1.0</AssemblyVersion>
+    <FileVersion>4.2.1.0</FileVersion>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Tests\**;publish\**</DefaultItemExcludes>
     <Authors>Saptarsi Saha</Authors>
     <Company>Saptarsi Saha</Company>
     <Product>RadiusXtract</Product>
@@ -34,11 +37,23 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="Assets\**">
+    <Content Include="Assets\pointcloud_viewer.html">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
-    <Content Include="Tools\**">
+    <Content Include="Assets\Models\pointnet2_ssg.onnx;Assets\Models\pointnet2_ssg.onnx.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Tools\lidar_to_pcd.exe;Tools\lidar_to_pcd.py;Tools\requirements.txt;LICENSE">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>
+  <Target Name="PublishCompiledXaml" AfterTargets="ComputeFilesToPublish">
+    <ItemGroup>
+      <CompiledView Include="$(TargetDir)App.xbf;$(TargetDir)MainWindow.xbf;$(TargetDir)Views\*.xbf" />
+      <ResolvedFileToPublish Include="@(CompiledView)">
+        <RelativePath>$([MSBuild]::MakeRelative('$(TargetDir)', '%(FullPath)'))</RelativePath>
+        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
 </Project>

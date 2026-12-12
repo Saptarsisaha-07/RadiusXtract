@@ -12,11 +12,6 @@ public partial class AppShellViewModel : ObservableObject
     [ObservableProperty] private string _activeFileName = "No file";
     [ObservableProperty] private bool _isConsoleOpen;
 
-    public EstimateViewModel EstimateVM { get; } = new();
-    public BatchViewModel BatchVM { get; } = new();
-    public HistoryViewModel HistoryVM { get; } = new();
-    public SettingsViewModel SettingsVM { get; } = new();
-
     public void UpdateStatusForEstimate(string state, string? fileName = null, int totalPoints = 0)
     {
         string displayFile = string.IsNullOrWhiteSpace(fileName) || fileName == "No file loaded"

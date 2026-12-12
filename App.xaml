@@ -12,8 +12,6 @@
 
             <!-- Background -->
             <Color x:Key="BackgroundDark">#0e1013</Color>
-            <Color x:Key="SurfaceStart">#1b1f24</Color>
-            <Color x:Key="SurfaceEnd">#15181c</Color>
             <Color x:Key="NavRailBg">#0a0c0e</Color>
             <Color x:Key="PanelBg">#121418</Color>
             <Color x:Key="ViewportBg">#05070a</Color>
@@ -72,6 +70,53 @@
             <SolidColorBrush x:Key="HoverOverlayBrush" Color="#0FFFFFFF" />
             <SolidColorBrush x:Key="ActiveOverlayBrush" Color="#19FFFFFF" />
             <SolidColorBrush x:Key="SwitchOffBrush" Color="#29FFFFFF" />
+
+            <!-- Unified ToggleSwitch & Slider theme brushes (Cyan industrial accent) -->
+            <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="#3dc7eb" />
+            <SolidColorBrush x:Key="ToggleSwitchFillOnPointerOver" Color="#5ad2f2" />
+            <SolidColorBrush x:Key="ToggleSwitchFillOnPressed" Color="#2ba6d4" />
+            <SolidColorBrush x:Key="ToggleSwitchKnobFillOn" Color="#06222e" />
+            <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPointerOver" Color="#06222e" />
+            <SolidColorBrush x:Key="ToggleSwitchKnobFillOnPressed" Color="#06222e" />
+            <SolidColorBrush x:Key="ToggleSwitchFillOff" Color="Transparent" />
+            <SolidColorBrush x:Key="ToggleSwitchFillOffPointerOver" Color="#0FFFFFFF" />
+            <SolidColorBrush x:Key="ToggleSwitchStrokeOff" Color="#5b636c" />
+            <SolidColorBrush x:Key="ToggleSwitchStrokeOffPointerOver" Color="#8a929b" />
+            <SolidColorBrush x:Key="ToggleSwitchKnobFillOff" Color="#aab1ba" />
+            <SolidColorBrush x:Key="ToggleSwitchKnobFillOffPointerOver" Color="#e8ebef" />
+
+            <SolidColorBrush x:Key="SliderTrackValueFill" Color="#3dc7eb" />
+            <SolidColorBrush x:Key="SliderTrackValueFillPointerOver" Color="#5ad2f2" />
+            <SolidColorBrush x:Key="SliderTrackValueFillPressed" Color="#2ba6d4" />
+            <SolidColorBrush x:Key="SliderThumbBackground" Color="#3dc7eb" />
+            <SolidColorBrush x:Key="SliderThumbBackgroundPointerOver" Color="#5ad2f2" />
+            <SolidColorBrush x:Key="SliderThumbBackgroundPressed" Color="#2ba6d4" />
+            <SolidColorBrush x:Key="SliderTrackFill" Color="#29FFFFFF" />
+            <SolidColorBrush x:Key="SliderTrackFillPointerOver" Color="#38FFFFFF" />
+
+            <!-- Implicit uniform ToggleSwitch & Slider styles -->
+            <Style TargetType="ToggleSwitch">
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="HorizontalAlignment" Value="Right" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="Margin" Value="0,-6,0,-6" />
+                <Setter Property="OnContent" Value="On" />
+                <Setter Property="OffContent" Value="Off" />
+            </Style>
+
+            <Style TargetType="Slider">
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="IsThumbToolTipEnabled" Value="False" />
+            </Style>
+
+            <!-- Unified Layer Toggle Row Card -->
+            <Style x:Key="LayerRowCardStyle" TargetType="Border">
+                <Setter Property="CornerRadius" Value="9" />
+                <Setter Property="Padding" Value="13,11" />
+                <Setter Property="Background" Value="#08FFFFFF" />
+                <Setter Property="BorderBrush" Value="#0DFFFFFF" />
+                <Setter Property="BorderThickness" Value="1" />
+            </Style>
 
             <!-- ================================================================== -->
             <!-- ACCENT BUTTON — cyan gradient, dark text                            -->
@@ -185,21 +230,15 @@
                 <Setter Property="MinWidth" Value="0" />
                 <Setter Property="Background" Value="Transparent" />
                 <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
-                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
                 <Setter Property="CornerRadius" Value="6" />
                 <Setter Property="HorizontalAlignment" Value="Stretch" />
                 <Setter Property="HorizontalContentAlignment" Value="Center" />
                 <Setter Property="VerticalContentAlignment" Value="Center" />
-                <Setter Property="Padding" Value="0,4" />
+                <Setter Property="Padding" Value="0,7" />
                 <Setter Property="FontSize" Value="12.5" />
                 <Setter Property="FontWeight" Value="SemiBold" />
-                <Setter Property="ContentTemplate">
-                    <Setter.Value>
-                        <DataTemplate>
-                            <TextBlock Text="{Binding}" Foreground="{Binding Foreground, RelativeSource={RelativeSource Mode=TemplatedParent}}" />
-                        </DataTemplate>
-                    </Setter.Value>
-                </Setter>
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="RadioButton">
@@ -227,10 +266,13 @@
                                         <VisualState x:Name="Checked">
                                             <Storyboard>
                                                 <ObjectAnimationUsingKeyFrames Storyboard.TargetName="BgBorder" Storyboard.TargetProperty="Background">
-                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{StaticResource SwitchOffBrush}" />
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="#143DC7EB" />
+                                                </ObjectAnimationUsingKeyFrames>
+                                                <ObjectAnimationUsingKeyFrames Storyboard.TargetName="BgBorder" Storyboard.TargetProperty="BorderBrush">
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{StaticResource AccentCyanBrush}" />
                                                 </ObjectAnimationUsingKeyFrames>
                                                 <ObjectAnimationUsingKeyFrames Storyboard.TargetName="ContentPresenter" Storyboard.TargetProperty="Foreground">
-                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{StaticResource TextPrimaryBrush}" />
+                                                    <DiscreteObjectKeyFrame KeyTime="0" Value="{StaticResource AccentCyanBrush}" />
                                                 </ObjectAnimationUsingKeyFrames>
                                             </Storyboard>
                                         </VisualState>
@@ -238,7 +280,7 @@
                                         <VisualState x:Name="Indeterminate" />
                                     </VisualStateGroup>
                                 </VisualStateManager.VisualStateGroups>
-                                <Border x:Name="BgBorder" Background="Transparent" CornerRadius="{TemplateBinding CornerRadius}">
+                                <Border x:Name="BgBorder" Background="Transparent" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}">
                                     <ContentPresenter x:Name="ContentPresenter"
                                                       Content="{TemplateBinding Content}"
                                                       ContentTemplate="{TemplateBinding ContentTemplate}"

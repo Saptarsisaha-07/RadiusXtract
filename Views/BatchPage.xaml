@@ -34,7 +34,7 @@
                 </Button>
 
                 <Button Grid.Column="3" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,0"
-                        Click="OnAddFilesClick">
+                        Click="OnAddFilesClick" IsEnabled="{x:Bind ViewModel.CanAddFiles, Mode=OneWay}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <FontIcon Glyph="&#xE710;" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}"/>
                         <TextBlock Text="Add files" Foreground="{StaticResource TextSecondaryBrush}" />
@@ -42,17 +42,29 @@
                 </Button>
 
                 <Button Grid.Column="4" Style="{StaticResource AccentButtonStyle}"
-                        Click="OnStartBatchClick" IsEnabled="{x:Bind ViewModel.CanStart, Mode=OneWay}">
+                        Click="OnStartBatchClick" IsEnabled="{x:Bind ViewModel.CanStart, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.IsProcessing, Mode=OneWay, Converter={StaticResource InverseBoolToVis}}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <FontIcon Glyph="&#xE768;" FontSize="13"/>
                         <TextBlock Text="Start batch" />
+                    </StackPanel>
+                </Button>
+
+                <Button Grid.Column="4" Style="{StaticResource GhostButtonStyle}"
+                        BorderBrush="#66F5705A" Background="#1CF5705A"
+                        Click="OnStopBatchClick" IsEnabled="{x:Bind ViewModel.CanCancel, Mode=OneWay}"
+                        Visibility="{x:Bind ViewModel.IsProcessing, Mode=OneWay, Converter={StaticResource BoolToVis}}"
+                        ToolTipService.ToolTip="Cancel remaining queued items">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE71A;" FontSize="12" Foreground="{StaticResource AccentRedBrush}"/>
+                        <TextBlock Text="Stop batch" Foreground="{StaticResource AccentRedBrush}" FontWeight="SemiBold"/>
                     </StackPanel>
                 </Button>
             </Grid>
         </Border>
 
         <!-- MAIN -->
-        <ScrollViewer Grid.Row="1" Padding="24">
+        <ScrollViewer Grid.Row="1" Padding="24" AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop">
             <StackPanel Spacing="24">
 
                 <!-- STAT CARDS -->
@@ -96,7 +108,7 @@
                     <StackPanel HorizontalAlignment="Center" Spacing="8">
                         <FontIcon Glyph="&#xE8B1;" FontSize="28" Foreground="{StaticResource TextDimBrush}" HorizontalAlignment="Center"/>
                         <TextBlock Text="No files in batch queue" FontSize="14.5" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center"/>
-                        <TextBlock Text="Click Add files to select one or more .pcd or LiDAR scans (.laz, .las, .ply, .xyz)." FontSize="12.5" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                        <TextBlock Text="Click Add files or drop .pcd / LiDAR scans here (.laz, .las, .ply, .xyz, .pts, .e57)." FontSize="12.5" Foreground="{StaticResource TextMutedBrush}" HorizontalAlignment="Center"/>
                     </StackPanel>
                 </Border>
 
@@ -106,21 +118,23 @@
                     <StackPanel>
                         <!-- TABLE HEADER -->
                         <Border Background="#11151b" CornerRadius="9,9,0,0" BorderBrush="{StaticResource BorderMediumBrush}" BorderThickness="0,0,0,1" Padding="16,11">
-                            <Grid>
+                            <Grid ColumnSpacing="16">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="30"/>
-                                    <ColumnDefinition Width="1.8*"/>
-                                    <ColumnDefinition Width="1.0*"/>
-                                    <ColumnDefinition Width="1.0*"/>
-                                    <ColumnDefinition Width="1.1*"/>
-                                    <ColumnDefinition Width="130"/>
+                                    <ColumnDefinition Width="12"/>
+                                    <ColumnDefinition Width="2.3*"/>
+                                    <ColumnDefinition Width="0.9*"/>
+                                    <ColumnDefinition Width="0.65*"/>
+                                    <ColumnDefinition Width="0.85*"/>
+                                    <ColumnDefinition Width="1.2*"/>
+                                    <ColumnDefinition Width="166"/>
                                 </Grid.ColumnDefinitions>
 
-                                <TextBlock Grid.Column="1" Text="FILE" FontSize="11" FontWeight="SemiBold" CharacterSpacing="60" Foreground="{StaticResource TextSubtleBrush}" VerticalAlignment="Center"/>
-                                <TextBlock Grid.Column="2" Text="POINTS" FontSize="11" FontWeight="SemiBold" CharacterSpacing="60" Foreground="{StaticResource TextSubtleBrush}" VerticalAlignment="Center"/>
-                                <TextBlock Grid.Column="3" Text="STATUS" FontSize="11" FontWeight="SemiBold" CharacterSpacing="60" Foreground="{StaticResource TextSubtleBrush}" VerticalAlignment="Center"/>
-                                <TextBlock Grid.Column="4" Text="ESTIMATED RADIUS" FontSize="11" FontWeight="SemiBold" CharacterSpacing="60" Foreground="{StaticResource TextSubtleBrush}" VerticalAlignment="Center"/>
-                                <TextBlock Grid.Column="5" Text="INSPECT" FontSize="11" FontWeight="SemiBold" CharacterSpacing="60" Foreground="{StaticResource TextSubtleBrush}" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="1" Text="FILE" FontSize="11" FontWeight="SemiBold" CharacterSpacing="60" Foreground="{StaticResource TextSubtleBrush}" VerticalAlignment="Center" HorizontalAlignment="Left"/>
+                                <TextBlock Grid.Column="2" Text="POINTS" FontSize="11" FontWeight="SemiBold" CharacterSpacing="60" Foreground="{StaticResource TextSubtleBrush}" VerticalAlignment="Center" HorizontalAlignment="Left"/>
+                                <TextBlock Grid.Column="3" Text="PIPES" FontSize="11" FontWeight="SemiBold" CharacterSpacing="60" Foreground="{StaticResource TextSubtleBrush}" VerticalAlignment="Center" HorizontalAlignment="Left"/>
+                                <TextBlock Grid.Column="4" Text="STATUS" FontSize="11" FontWeight="SemiBold" CharacterSpacing="60" Foreground="{StaticResource TextSubtleBrush}" VerticalAlignment="Center" HorizontalAlignment="Left"/>
+                                <TextBlock Grid.Column="5" Text="ESTIMATED RADIUS" FontSize="11" FontWeight="SemiBold" CharacterSpacing="60" Foreground="{StaticResource TextSubtleBrush}" VerticalAlignment="Center" HorizontalAlignment="Left"/>
+                                <TextBlock Grid.Column="6" Text="ACTIONS" FontSize="11" FontWeight="SemiBold" CharacterSpacing="60" Foreground="{StaticResource TextSubtleBrush}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
                             </Grid>
                         </Border>
 
@@ -128,40 +142,57 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="models:BatchFileItem">
                                     <Border BorderBrush="{StaticResource BorderMediumBrush}" BorderThickness="0,0,0,1" Padding="16,13">
-                                        <Grid>
+                                        <Grid ColumnSpacing="16">
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="30"/>
-                                                <ColumnDefinition Width="1.8*"/>
-                                                <ColumnDefinition Width="1.0*"/>
-                                                <ColumnDefinition Width="1.0*"/>
-                                                <ColumnDefinition Width="1.1*"/>
-                                                <ColumnDefinition Width="130"/>
+                                                <ColumnDefinition Width="12"/>
+                                                <ColumnDefinition Width="2.3*"/>
+                                                <ColumnDefinition Width="0.9*"/>
+                                                <ColumnDefinition Width="0.65*"/>
+                                                <ColumnDefinition Width="0.85*"/>
+                                                <ColumnDefinition Width="1.2*"/>
+                                                <ColumnDefinition Width="166"/>
                                             </Grid.ColumnDefinitions>
 
-                                            <Ellipse Grid.Column="0" Width="8" Height="8" Fill="{Binding DotColor, Converter={StaticResource StringToBrush}}" HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                                            <Ellipse Grid.Column="0" Width="8" Height="8" Fill="{Binding DotColor, Converter={StaticResource StringToBrush}}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
 
-                                            <TextBlock Grid.Column="1" Text="{Binding FileName}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding FileName}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding FileName}"/>
 
-                                            <TextBlock Grid.Column="2" Text="{Binding PointCount}" FontSize="12.5" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Style="{StaticResource MonoValueStyle}"/>
+                                            <TextBlock Grid.Column="2" Text="{Binding PointCount}" FontSize="12.5" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" HorizontalAlignment="Left" Style="{StaticResource MonoValueStyle}"/>
+
+                                            <TextBlock Grid.Column="3" Text="{Binding PipeCountDisplay}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource AccentCyanBrush}" VerticalAlignment="Center" HorizontalAlignment="Left" Style="{StaticResource MonoValueStyle}"/>
 
                                             <!-- Status Badge -->
-                                            <Border Grid.Column="3" HorizontalAlignment="Left" VerticalAlignment="Center" CornerRadius="12" Padding="10,4"
+                                            <Border Grid.Column="4" HorizontalAlignment="Left" VerticalAlignment="Center" CornerRadius="12" Padding="10,4"
                                                     Background="{Binding StatusBg, Converter={StaticResource StringToBrush}}">
                                                 <TextBlock Text="{Binding Status}" FontSize="11.5" FontWeight="SemiBold" Foreground="{Binding StatusColor, Converter={StaticResource StringToBrush}}"/>
                                             </Border>
 
                                             <!-- Estimated Radius -->
-                                            <TextBlock Grid.Column="4" Text="{Binding RadiusDisplay}" FontSize="13" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" Style="{StaticResource MonoValueStyle}"/>
+                                            <TextBlock Grid.Column="5" Text="{Binding RadiusDisplay}" FontSize="13" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" HorizontalAlignment="Left" Style="{StaticResource MonoValueStyle}"/>
 
-                                            <!-- Redirect to Home / Single Pipe View -->
-                                            <Button Grid.Column="5" Style="{StaticResource GhostButtonStyle}" Height="30" Padding="10,0" HorizontalAlignment="Left" VerticalAlignment="Center"
-                                                    IsEnabled="{Binding CanInspect}" Click="OnInspectItemClick"
-                                                    ToolTipService.ToolTip="Open this pipe in Home for 3D inspection and full controls">
-                                                <StackPanel Orientation="Horizontal" Spacing="6">
-                                                    <FontIcon Glyph="&#xE8A7;" FontSize="12" Foreground="{StaticResource AccentCyanBrush}"/>
-                                                    <TextBlock Text="Inspect" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}"/>
-                                                </StackPanel>
-                                            </Button>
+                                            <!-- Row Actions: Inspect, Replace, Delete -->
+                                            <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                <Button Style="{StaticResource GhostButtonStyle}" Height="30" Padding="10,0"
+                                                        IsEnabled="{Binding CanInspect}" Click="OnInspectItemClick"
+                                                        ToolTipService.ToolTip="Open this scan in Pipe Segregation for 3D inspection">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <FontIcon Glyph="&#xE8A7;" FontSize="12" Foreground="{StaticResource AccentCyanBrush}"/>
+                                                        <TextBlock Text="Inspect" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                                    </StackPanel>
+                                                </Button>
+
+                                                <Button Style="{StaticResource GhostButtonStyle}" Width="30" Height="30" Padding="0"
+                                                        IsEnabled="{Binding CanModify}" Click="OnReplaceItemClick"
+                                                        ToolTipService.ToolTip="Replace with another point cloud file">
+                                                    <FontIcon Glyph="&#xE8AB;" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                                </Button>
+
+                                                <Button Style="{StaticResource GhostButtonStyle}" Width="30" Height="30" Padding="0"
+                                                        IsEnabled="{Binding CanModify}" Click="OnRemoveItemClick"
+                                                        ToolTipService.ToolTip="Remove file from batch">
+                                                    <FontIcon Glyph="&#xE74D;" FontSize="12" Foreground="{StaticResource AccentRedBrush}"/>
+                                                </Button>
+                                            </StackPanel>
                                         </Grid>
                                     </Border>
                                 </DataTemplate>

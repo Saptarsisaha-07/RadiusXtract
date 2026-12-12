@@ -18,18 +18,29 @@ public sealed class DeepSegEngine : IDisposable
     private InferenceSession? _session;
     private readonly object _lock = new();
     private volatile bool _isInitialized;
-    private bool _usedDirectML;
-
     public bool IsInitialized => _isInitialized;
-    public bool UsedDirectML => _usedDirectML;
 
     private DeepSegEngine()
     {
     }
 
+    private static string? ResolveDefaultModelPath()
+    {
+        string? dir = AppDomain.CurrentDomain.BaseDirectory;
+        for (int i = 0; i < 6 && !string.IsNullOrEmpty(dir); i++)
+        {
+            string candidate = Path.Combine(dir, "Assets", "Models", "pointnet2_ssg.onnx");
+            if (File.Exists(candidate))
+            {
+                return Path.GetFullPath(candidate);
+            }
+            dir = Directory.GetParent(dir)?.FullName;
+        }
+        return null;
+    }
+
     /// <summary>
-    /// Initializes the ONNX Runtime session using high-performance multi-threaded CPU execution
-    /// with DirectML GPU fallback if requested.
+    /// Initializes the ONNX Runtime session using multi-threaded CPU execution.
     /// </summary>
     public void Initialize(string? modelPath = null)
     {
@@ -37,28 +48,18 @@ public sealed class DeepSegEngine : IDisposable
         {
             if (_isInitialized && _session != null) return;
 
-            modelPath ??= Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Assets", "Models", "pointnet2_ssg.onnx");
-            if (!File.Exists(modelPath))
+            modelPath ??= ResolveDefaultModelPath();
+            if (modelPath == null || !File.Exists(modelPath))
             {
-                // Fallback check in source tree if running in dev environment
-                string altPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "Assets", "Models", "pointnet2_ssg.onnx");
-                if (File.Exists(altPath))
-                {
-                    modelPath = Path.GetFullPath(altPath);
-                }
-                else
-                {
-                    throw new FileNotFoundException($"PointNet++ ONNX model not found at '{modelPath}'. Please ensure the model is exported to Assets/Models/pointnet2_ssg.onnx.");
-                }
+                string expected = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Assets", "Models", "pointnet2_ssg.onnx");
+                throw new FileNotFoundException($"PointNet++ ONNX model not found at '{modelPath ?? expected}'. Please ensure the model is exported to Assets/Models/pointnet2_ssg.onnx.");
             }
 
             // High-performance CPU with parallel worker threads for PointNet++ SetAbstraction
-            // CPU inference runs in ~1.5s with 100% precision and zero GPU memory aliasing.
-            var cpuOptions = new SessionOptions();
+            using var cpuOptions = new SessionOptions();
             cpuOptions.GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL;
             cpuOptions.IntraOpNumThreads = Math.Max(2, Environment.ProcessorCount / 2);
             _session = new InferenceSession(modelPath, cpuOptions);
-            _usedDirectML = false;
             _isInitialized = true;
         }
     }
@@ -141,7 +142,12 @@ public sealed class DeepSegEngine : IDisposable
                 cancellationToken.ThrowIfCancellationRequested();
 
                 int m = indices.Count;
-                if (m == 0) continue;
+                if (m < 20)
+                {
+                    processedCells++;
+                    progress?.Report((double)processedCells / totalCells);
+                    continue;
+                }
 
                 // Compute cell centroid
                 Vector3 centroid = Vector3.Zero;

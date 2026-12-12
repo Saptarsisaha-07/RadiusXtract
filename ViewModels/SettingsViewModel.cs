@@ -12,6 +12,7 @@ public partial class SettingsViewModel : ObservableObject
         "RadiusXtract");
 
     private static readonly string SettingsFilePath = Path.Combine(DataDirectoryPath, "settings.json");
+    private static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
 
     private bool _isLoading;
 
@@ -162,7 +163,7 @@ public partial class SettingsViewModel : ObservableObject
                 MiddleDragAction = MiddleDragAction,
                 InvertZoom = InvertZoom
             };
-            File.WriteAllText(SettingsFilePath, JsonSerializer.Serialize(data, new JsonSerializerOptions { WriteIndented = true }));
+            File.WriteAllText(SettingsFilePath, JsonSerializer.Serialize(data, IndentedJson));
         }
         catch { /* Ignore persistence errors */ }
     }

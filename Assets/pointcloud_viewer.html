@@ -127,14 +127,14 @@
         <div class="hud-panel hud-top-left">
             <div class="hud-badge hud-badge-gpu">
                 <span class="dot"></span>
-                <span id="gpu-name">GPU Accelerated</span>
+                <span id="gpu-name">WebGL 2</span>
             </div>
             <div class="hud-badge">
                 <span>Points:</span>
                 <span class="val" id="point-count">0</span>
                 <span style="color: #4b5563; margin: 0 2px;">|</span>
                 <span>FPS:</span>
-                <span class="val" id="fps-val">60</span>
+                <span class="val" id="fps-val">–</span>
             </div>
         </div>
 
@@ -169,13 +169,7 @@
             const renderer = gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL);
             const gpuEl = document.getElementById('gpu-name');
             if (renderer) {
-                let clean = renderer;
-                if (renderer.includes('RTX 2050')) clean = 'RTX 2050';
-                else if (renderer.includes('NVIDIA')) {
-                    const match = renderer.match(/NVIDIA\s+GeForce\s+[^,)]+/i);
-                    clean = match ? match[0] : 'NVIDIA GPU';
-                }
-                gpuEl.textContent = 'GPU: ' + clean;
+                gpuEl.textContent = 'Renderer: ' + renderer;
             }
         }
 
@@ -189,14 +183,36 @@
 
         uniform mat4 u_mvp;
         uniform float u_pointSize;
-        uniform int u_colorMode; // 0: axis, 1: depth, 2: solid, 3: ai segmentation
+        uniform int u_colorMode; // 0: axis, 1: depth, 2: solid, 3: fit classes, 4: multi-pipe clusters
         uniform int u_showOutliers;
+        uniform float u_selectedCluster; // <= 0: none selected, > 0: highlight cluster id
+        uniform int u_hideClutter;       // 1: hide background points (label < 0.5) in cluster mode
         uniform vec3 u_center;
         uniform vec3 u_boundsMin;
         uniform vec3 u_boundsMax;
         uniform float u_modelRadius;
 
         out vec3 v_color;
+
+        vec3 clusterPalette(int idx) {
+            int m = idx - (idx / 16) * 16;
+            if (m == 0) return vec3(0.239, 0.780, 0.922);
+            if (m == 1) return vec3(0.435, 0.878, 0.639);
+            if (m == 2) return vec3(0.961, 0.718, 0.329);
+            if (m == 3) return vec3(0.961, 0.439, 0.353);
+            if (m == 4) return vec3(0.655, 0.545, 0.980);
+            if (m == 5) return vec3(0.220, 0.741, 0.973);
+            if (m == 6) return vec3(0.984, 0.443, 0.522);
+            if (m == 7) return vec3(0.980, 0.800, 0.082);
+            if (m == 8) return vec3(0.176, 0.831, 0.749);
+            if (m == 9) return vec3(0.984, 0.573, 0.235);
+            if (m == 10) return vec3(0.753, 0.518, 0.988);
+            if (m == 11) return vec3(0.290, 0.871, 0.502);
+            if (m == 12) return vec3(0.376, 0.647, 0.980);
+            if (m == 13) return vec3(0.957, 0.447, 0.714);
+            if (m == 14) return vec3(0.639, 0.902, 0.208);
+            return vec3(0.910, 0.475, 0.976);
+        }
 
         // Turbo / Heatmap color gradient for Depth
         vec3 depthGradient(float t) {
@@ -219,8 +235,42 @@
                 // Outlier: Vibrant Neon Red + 1.6x size boost so it's unmistakably visible
                 v_color = vec3(1.0, 0.15, 0.15);
                 gl_PointSize = clamp(baseSize * 1.6, 3.0, 64.0);
+            } else if (u_colorMode == 4 || u_colorMode == 5) {
+                // Multi-Pipe mode: 0 = clutter, >=1 = Pipe cluster ID
+                // mode 4 = distinct palette per pipe; mode 5 = Home-style electric cyan for all pipes
+                if (a_semantic_label < 0.5) {
+                    if (u_hideClutter == 1) {
+                        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+                        gl_PointSize = 0.0;
+                        v_color = vec3(0.0);
+                        return;
+                    }
+                    v_color = vec3(0.32, 0.36, 0.42);
+                    gl_PointSize = clamp(baseSize * 0.72, 1.0, 28.0);
+                } else {
+                    vec3 c;
+                    if (u_colorMode == 5) {
+                        c = vec3(0.0, 0.90, 1.0);
+                    } else {
+                        int cid = int(floor(a_semantic_label + 0.5)) - 1;
+                        c = clusterPalette(max(0, cid));
+                    }
+
+                    if (u_selectedCluster > 0.5) {
+                        if (abs(a_semantic_label - u_selectedCluster) < 0.25) {
+                            v_color = u_colorMode == 5 ? vec3(0.15, 0.96, 1.0) : mix(c, vec3(1.0, 1.0, 1.0), 0.22);
+                            gl_PointSize = clamp(baseSize * 1.35, 2.0, 64.0);
+                        } else {
+                            v_color = c * 0.35;
+                            gl_PointSize = clamp(baseSize * 0.85, 1.0, 48.0);
+                        }
+                    } else {
+                        v_color = c;
+                        gl_PointSize = clamp(baseSize, 1.0, 64.0);
+                    }
+                }
             } else if (u_colorMode == 3) {
-                // AI Segmentation mode:
+                // Fit classification mode:
                 // a_semantic_label: 0 = Background Clutter, 1 = Pipe Surface
                 if (a_semantic_label < 0.5) {
                     v_color = vec3(0.32, 0.36, 0.42); // Dim slate gray for clutter
@@ -320,6 +370,8 @@
         const uPointSize = gl.getUniformLocation(pointProgram, 'u_pointSize');
         const uColorMode = gl.getUniformLocation(pointProgram, 'u_colorMode');
         const uShowOutliers = gl.getUniformLocation(pointProgram, 'u_showOutliers');
+        const uSelectedCluster = gl.getUniformLocation(pointProgram, 'u_selectedCluster');
+        const uHideClutter = gl.getUniformLocation(pointProgram, 'u_hideClutter');
         const uPointCenter = gl.getUniformLocation(pointProgram, 'u_center');
         const uBoundsMin = gl.getUniformLocation(pointProgram, 'u_boundsMin');
         const uBoundsMax = gl.getUniformLocation(pointProgram, 'u_boundsMax');
@@ -378,24 +430,25 @@
 
         // View options
         let pointSize = 1.0;
-        let colorMode = 3; // 0: axis, 1: depth, 2: solid, 3: ai segmentation
+        let colorMode = 3; // 0: axis, 1: depth, 2: solid, 3: fit classes, 4: multi-pipe clusters
         let showOutliers = 0;
+        let selectedCluster = -1.0;
+        let hideClutter = 0;
         let showOverlay = false;
-        let showGrid = false;
+        let showGrid = true;
         let autoOrbit = true;
         let showAxisGizmo = true;
         let swapMouseButtons = false;
         let middleDragAction = 'pan';
         let invertZoom = false;
 
+        // Lightweight CPU pick cache for 3D pipe click selection
+        let cpuPositions = null;
+        let cpuLabels = null;
+        let lastMvp = null;
+
         // Cylinder parameters
-        let cylinder = {
-            axis: [0, 0, 1],
-            center: [0, 0, 0],
-            radius: 0.2,
-            length: 1.0,
-            rms: 0.01
-        };
+        let cylinderBatches = [];
         let lineVertexCount = 0;
 
         // Camera / Orbit state
@@ -476,6 +529,7 @@
         let isDragging = false;
         let button = -1;
         let lastMouseX = 0, lastMouseY = 0;
+        let downMouseX = 0, downMouseY = 0;
 
         canvas.addEventListener('mousedown', (e) => {
             if (e.button === 1) e.preventDefault();
@@ -483,12 +537,80 @@
             button = e.button;
             lastMouseX = e.clientX;
             lastMouseY = e.clientY;
+            downMouseX = e.clientX;
+            downMouseY = e.clientY;
         });
 
-        window.addEventListener('mouseup', () => {
+        window.addEventListener('mouseup', (e) => {
+            const wasLeftClick = isDragging && button === 0 &&
+                Math.hypot(e.clientX - downMouseX, e.clientY - downMouseY) < 5;
             isDragging = false;
             button = -1;
+
+            if (wasLeftClick && (colorMode === 4 || colorMode === 5) && e.target === canvas) {
+                pickClusterAtScreen(e.clientX, e.clientY);
+            }
         });
+
+        function pickClusterAtScreen(clientX, clientY) {
+            if (!cpuPositions || !cpuLabels || !lastMvp || pointCount === 0) return;
+            const rect = canvas.getBoundingClientRect();
+            const sx = clientX - rect.left;
+            const sy = clientY - rect.top;
+            const w = rect.width;
+            const h = rect.height;
+            if (w <= 0 || h <= 0) return;
+
+            const n = Math.min(pointCount, cpuLabels.length, cpuPositions.length / 3);
+            const stride = Math.max(1, Math.floor(n / 30000));
+            const maxDistPx = 18;
+            const maxDistSq = maxDistPx * maxDistPx;
+
+            let bestCluster = -1;
+            let bestScore = Infinity;
+
+            const m = lastMvp;
+            const cx = center[0], cy = center[1], cz = center[2];
+
+            for (let i = 0; i < n; i += stride) {
+                const lbl = cpuLabels[i];
+                if (lbl < 0.5) continue;
+
+                const px = cpuPositions[i * 3] - cx;
+                const py = cpuPositions[i * 3 + 1] - cy;
+                const pz = cpuPositions[i * 3 + 2] - cz;
+
+                const cw = m[3] * px + m[7] * py + m[11] * pz + m[15];
+                if (cw <= 1e-5) continue;
+
+                const clipX = m[0] * px + m[4] * py + m[8] * pz + m[12];
+                const clipY = m[1] * px + m[5] * py + m[9] * pz + m[13];
+                const clipZ = m[2] * px + m[6] * py + m[10] * pz + m[14];
+
+                const ndcX = clipX / cw;
+                const ndcY = clipY / cw;
+                const ndcZ = clipZ / cw;
+                if (ndcZ < -1 || ndcZ > 1) continue;
+
+                const screenX = (ndcX * 0.5 + 0.5) * w;
+                const screenY = (1.0 - (ndcY * 0.5 + 0.5)) * h;
+                const dx = screenX - sx;
+                const dy = screenY - sy;
+                const dSq = dx * dx + dy * dy;
+                if (dSq <= maxDistSq) {
+                    const score = dSq + (ndcZ + 1.0) * 10.0;
+                    if (score < bestScore) {
+                        bestScore = score;
+                        bestCluster = Math.round(lbl);
+                    }
+                }
+            }
+
+            if (bestCluster > 0) {
+                selectedCluster = bestCluster;
+                window.chrome?.webview?.postMessage({ type: 'clusterClicked', clusterId: bestCluster });
+            }
+        }
 
         window.addEventListener('mousemove', (e) => {
             if (!isDragging) return;
@@ -535,6 +657,22 @@
 
         canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                window.chrome?.webview?.postMessage({ type: 'shortcut', key: 'Escape' });
+            } else if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'o') {
+                e.preventDefault();
+                window.chrome?.webview?.postMessage({ type: 'shortcut', key: 'Ctrl+O' });
+            } else if (e.altKey && !e.ctrlKey && !e.shiftKey && e.key === 'ArrowLeft') {
+                e.preventDefault();
+                window.chrome?.webview?.postMessage({ type: 'shortcut', key: 'Alt+Left' });
+            } else if (e.altKey && !e.ctrlKey && !e.shiftKey && e.key === 'ArrowRight') {
+                e.preventDefault();
+                window.chrome?.webview?.postMessage({ type: 'shortcut', key: 'Alt+Right' });
+            }
+        });
+
         function fitCamera() {
             camera.targetDistance = Math.max(0.2, modelRadius * 2.5);
             camera.panX = 0;
@@ -570,20 +708,17 @@
         }
 
         // --- Build Cylinder Overlay Geometry ---
-        function rebuildCylinderGeometry() {
-            if (!cylinder || cylinder.radius <= 0) {
-                lineVertexCount = 0;
-                return;
-            }
+        function appendCylinderLines(cyl, lines, batches) {
+            if (!cyl || !cyl.radius || cyl.radius <= 0) return;
 
-            const segments = 36;
-            const halfLen = cylinder.length * 0.5;
-            let axis = cylinder.axis;
+            const startVert = lines.length / 3;
+            const segments = 40;
+            const halfLen = cyl.length * 0.5;
+            let axis = cyl.axis || [0, 0, 1];
             let len = Math.hypot(axis[0], axis[1], axis[2]);
             if (len < 0.0001) axis = [0, 0, 1];
             else axis = [axis[0] / len, axis[1] / len, axis[2] / len];
 
-            // Orthogonal basis (u, v, axis)
             let arbitrary = Math.abs(axis[2]) < 0.85 ? [0, 0, 1] : [1, 0, 0];
             let ux = axis[1] * arbitrary[2] - axis[2] * arbitrary[1];
             let uy = axis[2] * arbitrary[0] - axis[0] * arbitrary[2];
@@ -595,64 +730,64 @@
             let vy = axis[2] * ux - axis[0] * uz;
             let vz = axis[0] * uy - axis[1] * ux;
 
-            const r = cylinder.radius;
-            const c = cylinder.center;
+            const r = cyl.radius * 1.005;
+            const c = cyl.center || [0, 0, 0];
 
-            let lines = [];
-
-            // 3 Cross-sectional rings (bottom, mid, top)
-            const ringOffsets = [-halfLen, 0, halfLen];
+            const ringOffsets = [-halfLen, -halfLen * 0.5, 0, halfLen * 0.5, halfLen];
             ringOffsets.forEach(zOff => {
                 let ringCenter = [c[0] + axis[0] * zOff, c[1] + axis[1] * zOff, c[2] + axis[2] * zOff];
                 for (let i = 0; i < segments; i++) {
                     let a1 = (i / segments) * Math.PI * 2;
                     let a2 = ((i + 1) / segments) * Math.PI * 2;
 
-                    let p1 = [
+                    lines.push(
                         ringCenter[0] + (ux * Math.cos(a1) + vx * Math.sin(a1)) * r,
                         ringCenter[1] + (uy * Math.cos(a1) + vy * Math.sin(a1)) * r,
-                        ringCenter[2] + (uz * Math.cos(a1) + vz * Math.sin(a1)) * r
-                    ];
-                    let p2 = [
+                        ringCenter[2] + (uz * Math.cos(a1) + vz * Math.sin(a1)) * r,
                         ringCenter[0] + (ux * Math.cos(a2) + vx * Math.sin(a2)) * r,
                         ringCenter[1] + (uy * Math.cos(a2) + vy * Math.sin(a2)) * r,
                         ringCenter[2] + (uz * Math.cos(a2) + vz * Math.sin(a2)) * r
-                    ];
-                    lines.push(...p1, ...p2);
+                    );
                 }
             });
 
-            // 6 Longitudinal side lines
-            for (let i = 0; i < segments; i += 6) {
+            for (let i = 0; i < segments; i += 5) {
                 let a = (i / segments) * Math.PI * 2;
-                let bottomP = [
+                lines.push(
                     c[0] - axis[0] * halfLen + (ux * Math.cos(a) + vx * Math.sin(a)) * r,
                     c[1] - axis[1] * halfLen + (uy * Math.cos(a) + vy * Math.sin(a)) * r,
-                    c[2] - axis[2] * halfLen + (uz * Math.cos(a) + vz * Math.sin(a)) * r
-                ];
-                let topP = [
+                    c[2] - axis[2] * halfLen + (uz * Math.cos(a) + vz * Math.sin(a)) * r,
                     c[0] + axis[0] * halfLen + (ux * Math.cos(a) + vx * Math.sin(a)) * r,
                     c[1] + axis[1] * halfLen + (uy * Math.cos(a) + vy * Math.sin(a)) * r,
                     c[2] + axis[2] * halfLen + (uz * Math.cos(a) + vz * Math.sin(a)) * r
-                ];
-                lines.push(...bottomP, ...topP);
+                );
             }
 
-            // Central axis vector line (extended 15% past cylinder ends)
-            let axisStart = [
+            const axisStartVert = lines.length / 3;
+            lines.push(
                 c[0] - axis[0] * (halfLen * 1.15),
                 c[1] - axis[1] * (halfLen * 1.15),
-                c[2] - axis[2] * (halfLen * 1.15)
-            ];
-            let axisEnd = [
+                c[2] - axis[2] * (halfLen * 1.15),
                 c[0] + axis[0] * (halfLen * 1.15),
                 c[1] + axis[1] * (halfLen * 1.15),
                 c[2] + axis[2] * (halfLen * 1.15)
-            ];
-            lines.push(...axisStart, ...axisEnd);
+            );
 
+            batches.push({
+                clusterId: Number(cyl.clusterId) || -1,
+                wireStart: startVert,
+                wireCount: axisStartVert - startVert,
+                axisStart: axisStartVert,
+                axisCount: 2
+            });
+        }
+
+        function rebuildCylinderGeometry(cylinder) {
+            const lines = [];
+            const batches = [];
+            appendCylinderLines(cylinder, lines, batches);
+            cylinderBatches = batches;
             lineVertexCount = lines.length / 3;
-
             gl.bindBuffer(gl.ARRAY_BUFFER, lineVBO);
             gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(lines), gl.DYNAMIC_DRAW);
         }
@@ -765,6 +900,7 @@
 
             const view = mat4LookAt(eye, lookTarget, up);
             const mvp = mat4Multiply(proj, view);
+            lastMvp = mvp;
 
             // 1. Draw Reference Grid (if enabled)
             if (showGrid && gridLineCount > 0) {
@@ -783,6 +919,8 @@
                 gl.uniform1f(uPointSize, pointSize * (window.devicePixelRatio || 1));
                 gl.uniform1i(uColorMode, colorMode);
                 gl.uniform1i(uShowOutliers, showOutliers);
+                gl.uniform1f(uSelectedCluster, selectedCluster);
+                gl.uniform1i(uHideClutter, hideClutter);
                 gl.uniform3fv(uPointCenter, center);
                 gl.uniform3fv(uBoundsMin, boundsMin);
                 gl.uniform3fv(uBoundsMax, boundsMax);
@@ -792,27 +930,29 @@
                 gl.drawArrays(gl.POINTS, 0, pointCount);
             }
 
-            // 3. Draw 3D Fitted Cylinder Overlay
-            if (showOverlay && lineVertexCount > 0) {
+            // 3. Draw 3D Fitted Cylinder Overlay (supports single or multi-pipe cylinders)
+            if (showOverlay && lineVertexCount > 0 && cylinderBatches.length > 0) {
                 gl.useProgram(lineProgram);
                 gl.uniformMatrix4fv(uLineMVP, false, mvp);
                 gl.uniform3fv(uLineCenter, center);
 
-                // Slight depth bias so surface point sprites do not z-occlude the 1px wireframe
-                gl.depthRange(0.0, 0.998);
-
-                // Cylinder wireframe rings & lines: bright gold in AI Seg mode (cyan points), cyan otherwise
-                if (colorMode === 3) {
-                    gl.uniform4f(uLineColor, 1.0, 0.82, 0.25, 0.98);
-                } else {
-                    gl.uniform4f(uLineColor, 0.24, 0.78, 0.92, 0.95);
-                }
+                gl.depthRange(0.0, 0.990);
                 gl.bindVertexArray(lineVAO);
-                gl.drawArrays(gl.LINES, 0, lineVertexCount - 2);
 
-                // Central axis line: Bright Lime / Green
-                gl.uniform4f(uLineColor, 0.43, 0.88, 0.64, 1.0);
-                gl.drawArrays(gl.LINES, lineVertexCount - 2, 2);
+                const preferGold = (colorMode === 3 || colorMode === 4 || colorMode === 5);
+                for (const batch of cylinderBatches) {
+                    const isFocused = selectedCluster <= 0.5 || batch.clusterId <= 0 || Math.abs(batch.clusterId - selectedCluster) < 0.25;
+                    if (isFocused) {
+                        if (preferGold) gl.uniform4f(uLineColor, 1.0, 0.91, 0.42, 1.0);
+                        else gl.uniform4f(uLineColor, 0.42, 0.93, 1.0, 1.0);
+                    } else {
+                        gl.uniform4f(uLineColor, 0.65, 0.72, 0.80, 0.30);
+                    }
+                    gl.drawArrays(gl.LINES, batch.wireStart, batch.wireCount);
+
+                    gl.uniform4f(uLineColor, 0.52, 0.97, 0.72, isFocused ? 1.0 : 0.30);
+                    gl.drawArrays(gl.LINES, batch.axisStart, batch.axisCount);
+                }
 
                 gl.depthRange(0.0, 1.0);
             }
@@ -849,6 +989,9 @@
 
                 gl.bindBuffer(gl.ARRAY_BUFFER, pointPosVBO);
                 gl.bufferData(gl.ARRAY_BUFFER, total * 3 * 4, gl.STATIC_DRAW);
+                cpuPositions = new Float32Array(total * 3);
+                cpuLabels = new Float32Array(total);
+                cpuLabels.fill(1.0);
 
                 gl.bindBuffer(gl.ARRAY_BUFFER, pointOutlierVBO);
                 if (data.hasOutliers) {
@@ -871,72 +1014,47 @@
                 lineVertexCount = 0;
                 resetCamera();
             } else if (data.type === 'loadPointsChunk') {
-                const byteOffset3 = (Number(data.offset) || 0) * 3 * 4;
-                const byteOffset1 = (Number(data.offset) || 0) * 4;
+                const idxOffset = Number(data.offset) || 0;
+                const byteOffset3 = idxOffset * 3 * 4;
+                const byteOffset1 = idxOffset * 4;
                 if (data.pointsBase64) {
+                    const posChunk = decodeBase64Float32(data.pointsBase64);
                     gl.bindBuffer(gl.ARRAY_BUFFER, pointPosVBO);
-                    gl.bufferSubData(gl.ARRAY_BUFFER, byteOffset3, decodeBase64Float32(data.pointsBase64));
+                    gl.bufferSubData(gl.ARRAY_BUFFER, byteOffset3, posChunk);
+                    if (cpuPositions && idxOffset * 3 + posChunk.length <= cpuPositions.length) {
+                        cpuPositions.set(posChunk, idxOffset * 3);
+                    }
                 }
                 if (data.outliersBase64) {
                     gl.bindBuffer(gl.ARRAY_BUFFER, pointOutlierVBO);
                     gl.bufferSubData(gl.ARRAY_BUFFER, byteOffset1, decodeBase64Float32(data.outliersBase64));
                 }
                 if (data.labelsBase64) {
+                    const lblChunk = decodeBase64Float32(data.labelsBase64);
                     gl.bindBuffer(gl.ARRAY_BUFFER, pointLabelVBO);
-                    gl.bufferSubData(gl.ARRAY_BUFFER, byteOffset1, decodeBase64Float32(data.labelsBase64));
+                    gl.bufferSubData(gl.ARRAY_BUFFER, byteOffset1, lblChunk);
+                    if (cpuLabels && idxOffset + lblChunk.length <= cpuLabels.length) {
+                        cpuLabels.set(lblChunk, idxOffset);
+                    }
                 }
             } else if (data.type === 'loadPointsEnd') {
                 pointCount = Number(data.totalPoints) || 0;
                 document.getElementById('point-count').textContent = pointCount.toLocaleString();
             } else if (data.type === 'clearPoints') {
                 pointCount = 0;
+                cpuPositions = null;
+                cpuLabels = null;
+                selectedCluster = -1.0;
                 lineVertexCount = 0;
                 gridLineCount = 0;
                 showOverlay = false;
                 showOutliers = 0;
-                showGrid = false;
+                showGrid = true;
                 boundsMin = [-1, -1, -1];
                 boundsMax = [1, 1, 1];
                 center = [0, 0, 0];
                 modelRadius = 1.0;
                 document.getElementById('point-count').textContent = '0';
-                resetCamera();
-            } else if (data.type === 'loadPoints') {
-                const positions = decodeBase64Float32(data.pointsBase64);
-                pointCount = positions.length / 3;
-                document.getElementById('point-count').textContent = pointCount.toLocaleString();
-
-                boundsMin = data.boundsMin || [-1, -1, -1];
-                boundsMax = data.boundsMax || [1, 1, 1];
-                center = data.center || [0, 0, 0];
-                modelRadius = data.modelRadius || 1.0;
-
-                gl.bindBuffer(gl.ARRAY_BUFFER, pointPosVBO);
-                gl.bufferData(gl.ARRAY_BUFFER, positions, gl.STATIC_DRAW);
-
-                // Outlier flags
-                if (data.outliersBase64) {
-                    gl.bindBuffer(gl.ARRAY_BUFFER, pointOutlierVBO);
-                    gl.bufferData(gl.ARRAY_BUFFER, decodeBase64Float32(data.outliersBase64), gl.STATIC_DRAW);
-                } else {
-                    const zeros = new Float32Array(pointCount);
-                    gl.bindBuffer(gl.ARRAY_BUFFER, pointOutlierVBO);
-                    gl.bufferData(gl.ARRAY_BUFFER, zeros, gl.STATIC_DRAW);
-                }
-
-                // Semantic labels (AI segmentation)
-                if (data.labelsBase64) {
-                    gl.bindBuffer(gl.ARRAY_BUFFER, pointLabelVBO);
-                    gl.bufferData(gl.ARRAY_BUFFER, decodeBase64Float32(data.labelsBase64), gl.STATIC_DRAW);
-                } else {
-                    const ones = new Float32Array(pointCount);
-                    ones.fill(1.0); // Default all to pipe if not provided
-                    gl.bindBuffer(gl.ARRAY_BUFFER, pointLabelVBO);
-                    gl.bufferData(gl.ARRAY_BUFFER, ones, gl.STATIC_DRAW);
-                }
-
-                rebuildGridGeometry();
-                lineVertexCount = 0; // Clear any existing cylinder overlay when new points load
                 resetCamera();
             } else if (data.type === 'setOptions') {
                 if (data.pointSize !== undefined) {
@@ -946,7 +1064,16 @@
                     const m = String(data.colorMode).toLowerCase();
                     if (m === 'axis') colorMode = 0;
                     else if (m === 'depth') colorMode = 1;
-                    else if (m === 'ai' || m === 'segmentation' || m === 'aiseg') colorMode = 3;
+                    else if (m === 'solid') colorMode = 2;
+                    else if (m === 'fit') colorMode = 3;
+                    else if (m === 'cluster' || m === 'multipipe') colorMode = 4;
+                    else if (m === 'pipes' || m === 'pipecyan') colorMode = 5;
+                }
+                if (data.selectedCluster !== undefined) {
+                    selectedCluster = Number(data.selectedCluster);
+                }
+                if (data.hideClutter !== undefined) {
+                    hideClutter = data.hideClutter ? 1 : 0;
                 }
                 if (data.showOutliers !== undefined) {
                     showOutliers = data.showOutliers ? 1 : 0;
@@ -973,13 +1100,23 @@
                     invertZoom = !!data.invertZoom;
                 }
                 updateControlsHint();
+            } else if (data.type === 'updateLabelsBegin') {
+                cpuLabels = new Float32Array(pointCount);
+                gl.bindBuffer(gl.ARRAY_BUFFER, pointLabelVBO);
+                gl.bufferData(gl.ARRAY_BUFFER, pointCount * 4, gl.STATIC_DRAW);
+            } else if (data.type === 'updateLabelsChunk') {
+                const idxOffset = Number(data.offset) || 0;
+                const byteOffset1 = idxOffset * 4;
+                if (data.labelsBase64) {
+                    const lblChunk = decodeBase64Float32(data.labelsBase64);
+                    gl.bindBuffer(gl.ARRAY_BUFFER, pointLabelVBO);
+                    gl.bufferSubData(gl.ARRAY_BUFFER, byteOffset1, lblChunk);
+                    if (cpuLabels && idxOffset + lblChunk.length <= cpuLabels.length) {
+                        cpuLabels.set(lblChunk, idxOffset);
+                    }
+                }
             } else if (data.type === 'setCylinder') {
-                cylinder.axis = data.axis || [0, 0, 1];
-                cylinder.center = data.center || [0, 0, 0];
-                cylinder.radius = data.radius || 0.2;
-                cylinder.length = data.length || 1.0;
-                cylinder.rms = data.rms || 0.01;
-                rebuildCylinderGeometry();
+                rebuildCylinderGeometry(data);
             } else if (data.type === 'resetView') {
                 resetCamera();
             } else if (data.type === 'fitToView') {

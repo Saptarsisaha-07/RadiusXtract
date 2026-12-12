@@ -7,7 +7,7 @@ public static class UnitConverter
         return unit switch
         {
             "mm" => meters * 1000.0,
-            "in" => meters * 39.3701,
+            "in" => meters / 0.0254,
             _ => meters
         };
     }

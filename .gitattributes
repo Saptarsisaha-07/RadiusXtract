@@ -1,0 +1,7 @@
+* text=auto
+
+*.exe binary
+*.dll binary
+*.onnx binary
+*.laz binary
+*.pdf binary

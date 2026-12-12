@@ -73,33 +73,33 @@
                                 <StackPanel Spacing="20">
                                     <Grid>
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                        <StackPanel Margin="0,0,16,0">
+                                        <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
                                             <TextBlock Text="Auto-orbit" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
                                             <TextBlock Text="Slowly rotate point cloud when loaded" FontSize="11.5" Foreground="{StaticResource TextSubtleBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                                         </StackPanel>
-                                        <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.AutoRotateOnLoad, Mode=TwoWay}" MinWidth="0" VerticalAlignment="Center" Margin="0,-6,0,-6"/>
+                                        <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.AutoRotateOnLoad, Mode=TwoWay}"/>
                                     </Grid>
 
                                     <Border Height="1" Background="{StaticResource BorderSubtleBrush}"/>
 
                                     <Grid>
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                        <StackPanel Margin="0,0,16,0">
+                                        <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
                                             <TextBlock Text="Show axis gizmo" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
                                             <TextBlock Text="Display X/Y/Z orientation indicator in corner" FontSize="11.5" Foreground="{StaticResource TextSubtleBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                                         </StackPanel>
-                                        <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.ShowAxisGizmo, Mode=TwoWay}" MinWidth="0" VerticalAlignment="Center" Margin="0,-6,0,-6"/>
+                                        <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.ShowAxisGizmo, Mode=TwoWay}"/>
                                     </Grid>
 
                                     <Border Height="1" Background="{StaticResource BorderSubtleBrush}"/>
 
                                     <Grid>
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                        <StackPanel Margin="0,0,16,0">
+                                        <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
                                             <TextBlock Text="Load full density" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
-                                            <TextBlock Text="Render up to 500k points instead of 25k downsampling" FontSize="11.5" Foreground="{StaticResource TextSubtleBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                            <TextBlock Text="Render up to 500k points instead of 25k–35k downsampling" FontSize="11.5" Foreground="{StaticResource TextSubtleBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                                         </StackPanel>
-                                        <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.LoadFullDensity, Mode=TwoWay}" MinWidth="0" VerticalAlignment="Center" Margin="0,-6,0,-6"/>
+                                        <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.LoadFullDensity, Mode=TwoWay}"/>
                                     </Grid>
                                 </StackPanel>
                             </Border>
@@ -153,33 +153,49 @@
 
                                     <Grid>
                                         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                        <StackPanel Margin="0,0,16,0">
+                                        <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
                                             <TextBlock Text="Invert scroll zoom" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"/>
                                             <TextBlock Text="Flip mouse wheel zoom-in / zoom-out direction" FontSize="11.5" Foreground="{StaticResource TextSubtleBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                                         </StackPanel>
-                                        <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.InvertZoom, Mode=TwoWay}" MinWidth="0" VerticalAlignment="Center" Margin="0,-6,0,-6"/>
+                                        <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.InvertZoom, Mode=TwoWay}"/>
                                     </Grid>
 
                                     <Border Height="1" Background="{StaticResource BorderSubtleBrush}"/>
 
-                                    <!-- Navigation Shortcuts Quick Reference -->
-                                    <StackPanel Spacing="6">
-                                        <TextBlock Text="App navigation shortcuts" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}"/>
-                                        <Grid ColumnSpacing="12">
+                                    <!-- App Shortcuts Quick Reference -->
+                                    <StackPanel Spacing="8">
+                                        <TextBlock Text="App shortcuts" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                        <Grid ColumnSpacing="12" RowSpacing="8">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>
                                                 <ColumnDefinition Width="*"/>
                                             </Grid.ColumnDefinitions>
-                                            <Border Grid.Column="0" Background="{StaticResource BackgroundDarkBrush}" CornerRadius="6" Padding="10,7">
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                            </Grid.RowDefinitions>
+                                            <Border Grid.Row="0" Grid.Column="0" Background="{StaticResource BackgroundDarkBrush}" CornerRadius="6" Padding="10,7">
                                                 <TextBlock FontSize="11.5" Foreground="{StaticResource TextSubtleBrush}">
                                                     <Run Text="Back: " Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold"/>
                                                     <Run Text="Alt+Left / Mouse X1"/>
                                                 </TextBlock>
                                             </Border>
-                                            <Border Grid.Column="1" Background="{StaticResource BackgroundDarkBrush}" CornerRadius="6" Padding="10,7">
+                                            <Border Grid.Row="0" Grid.Column="1" Background="{StaticResource BackgroundDarkBrush}" CornerRadius="6" Padding="10,7">
                                                 <TextBlock FontSize="11.5" Foreground="{StaticResource TextSubtleBrush}">
                                                     <Run Text="Forward: " Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold"/>
                                                     <Run Text="Alt+Right / Mouse X2"/>
+                                                </TextBlock>
+                                            </Border>
+                                            <Border Grid.Row="1" Grid.Column="0" Background="{StaticResource BackgroundDarkBrush}" CornerRadius="6" Padding="10,7">
+                                                <TextBlock FontSize="11.5" Foreground="{StaticResource TextSubtleBrush}">
+                                                    <Run Text="Open / Add: " Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold"/>
+                                                    <Run Text="Ctrl+O"/>
+                                                </TextBlock>
+                                            </Border>
+                                            <Border Grid.Row="1" Grid.Column="1" Background="{StaticResource BackgroundDarkBrush}" CornerRadius="6" Padding="10,7">
+                                                <TextBlock FontSize="11.5" Foreground="{StaticResource TextSubtleBrush}">
+                                                    <Run Text="Dismiss / Deselect: " Foreground="{StaticResource TextSecondaryBrush}" FontWeight="SemiBold"/>
+                                                    <Run Text="Esc"/>
                                                 </TextBlock>
                                             </Border>
                                         </Grid>
@@ -196,7 +212,7 @@
                                 <StackPanel Spacing="14">
                                     <Grid>
                                         <TextBlock Text="Version" FontSize="12.5" Foreground="{StaticResource TextSubtleBrush}"/>
-                                        <TextBlock Text="RadiusXtract 3.0.0" FontSize="12.5" Foreground="{StaticResource TextPrimaryBrush}" HorizontalAlignment="Right" Style="{StaticResource MonoValueStyle}"/>
+                                        <TextBlock Text="RadiusXtract 4.2.1" FontSize="12.5" Foreground="{StaticResource TextPrimaryBrush}" HorizontalAlignment="Right" Style="{StaticResource MonoValueStyle}"/>
                                     </Grid>
                                     <Grid>
                                         <TextBlock Text="Pipeline" FontSize="12.5" Foreground="{StaticResource TextSubtleBrush}"/>
@@ -204,7 +220,7 @@
                                     </Grid>
                                     <Grid>
                                         <TextBlock Text="Supported formats" FontSize="12.5" Foreground="{StaticResource TextSubtleBrush}"/>
-                                        <TextBlock Text=".pcd, .laz, .las, .ply, .xyz, .pts, .txt, .e57" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Right" Style="{StaticResource MonoValueStyle}"/>
+                                        <TextBlock Text=".pcd, .laz, .las, .ply, .xyz, .pts, .e57" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Right" Style="{StaticResource MonoValueStyle}"/>
                                     </Grid>
 
                                     <Border Height="1" Background="{StaticResource BorderSubtleBrush}" Margin="0,2"/>

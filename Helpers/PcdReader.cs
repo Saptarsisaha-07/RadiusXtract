@@ -23,6 +23,50 @@ public static class PcdReader
     }
 
     /// <summary>
+    /// Uniformly stride-samples a point list down to at most <paramref name="maxPoints"/> points.
+    /// </summary>
+    public static List<Vector3> Downsample(List<Vector3> points, int maxPoints)
+    {
+        return Downsample(points, null, maxPoints).Points;
+    }
+
+    /// <summary>
+    /// Uniformly stride-samples points and optional aligned pointwise labels down to at most <paramref name="maxPoints"/>.
+    /// </summary>
+    public static (List<Vector3> Points, int[]? Labels) Downsample(
+        List<Vector3> points,
+        int[]? labels,
+        int maxPoints)
+    {
+        if (points == null || points.Count == 0 || maxPoints <= 0 || points.Count <= maxPoints)
+        {
+            return (points ?? new List<Vector3>(), labels);
+        }
+
+        int step = (int)Math.Ceiling(points.Count / (double)maxPoints);
+        int cap = points.Count / step + 1;
+        var sampled = new List<Vector3>(cap);
+        int[]? sampledLabels = labels != null ? new int[cap] : null;
+        int labelLen = 0;
+
+        for (int i = 0; i < points.Count; i += step)
+        {
+            sampled.Add(points[i]);
+            if (sampledLabels != null && i < labels!.Length)
+            {
+                sampledLabels[labelLen++] = labels[i];
+            }
+        }
+
+        if (sampledLabels != null && labelLen != sampledLabels.Length)
+        {
+            Array.Resize(ref sampledLabels, labelLen);
+        }
+
+        return (sampled, sampledLabels);
+    }
+
+    /// <summary>
     /// Reads a .pcd point cloud file using buffered/streaming I/O.
     /// When the file exceeds <paramref name="maxPoints"/> (e.g. hundreds of MB or GBs),
     /// points are evenly stride-sampled while streaming so memory stays bounded.
@@ -120,6 +164,9 @@ public static class PcdReader
         types ??= CreateFilledArray(fields.Length, 'F');
         counts ??= CreateFilledArray(fields.Length, 1);
 
+        if (sizes.Length != fields.Length || types.Length != fields.Length || counts.Length != fields.Length)
+            throw new InvalidDataException("PCD field metadata must match the FIELDS declaration.");
+
         int xIdx = -1, yIdx = -1, zIdx = -1;
         int pointSize = 0;
         int[] byteOffsets = new int[fields.Length];
@@ -157,7 +204,10 @@ public static class PcdReader
         }
         else
         {
-            ReadAscii(fs, points, pointCount, stride, xIdx, yIdx, zIdx);
+            int[] columns = new int[fields.Length];
+            for (int i = 1; i < columns.Length; i++)
+                columns[i] = columns[i - 1] + counts[i - 1];
+            ReadAscii(fs, points, pointCount, stride, columns[xIdx], columns[yIdx], columns[zIdx]);
         }
 
         return points;

@@ -17,60 +17,41 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
-                <Button Grid.Column="0" Style="{StaticResource GhostButtonStyle}"
-                        Click="OnOpenFileClick">
-                    <StackPanel Orientation="Horizontal" Spacing="7">
-                        <FontIcon Glyph="&#xE8E5;" FontSize="14" Foreground="{StaticResource TextSecondaryBrush}"/>
-                        <TextBlock Text="Open" />
-                    </StackPanel>
-                </Button>
-
-                <Button Grid.Column="1" Style="{StaticResource AccentButtonStyle}" Margin="8,0,0,0"
-                        Command="{x:Bind ViewModel.RunEstimateCommand}"
-                        IsEnabled="{x:Bind ViewModel.CanEstimate, Mode=OneWay}">
-                    <StackPanel Orientation="Horizontal" Spacing="7">
-                        <FontIcon Glyph="&#xF272;" FontSize="14"/>
-                        <TextBlock Text="Estimate radius" />
-                    </StackPanel>
-                </Button>
-
-                <!-- AI PointNet++ Always On Status -->
-                <Border Grid.Column="2" Height="30" CornerRadius="6" Background="{StaticResource CardBgBrush}" Margin="8,0,0,0" Padding="10,0">
+                <!-- Isolated Pipe Pipeline Status -->
+                <Border Grid.Column="0" Height="30" CornerRadius="6" Background="{StaticResource CardBgBrush}" Padding="10,0">
                     <StackPanel Orientation="Horizontal" Spacing="7">
                         <Ellipse Width="6" Height="6" Fill="{StaticResource AccentCyanBrush}" VerticalAlignment="Center"/>
-                        <TextBlock Text="AI PointNet++" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                        <TextBlock Text="Isolated Pipe" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
                         <Border Background="#1A4EC9B0" CornerRadius="4" Padding="5,1" VerticalAlignment="Center">
-                            <TextBlock Text="ON" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource AccentCyanBrush}"/>
+                            <TextBlock Text="RANSAC" FontSize="9.5" FontWeight="Bold" Foreground="{StaticResource AccentCyanBrush}"/>
                         </Border>
                     </StackPanel>
                 </Border>
 
-                <Border Grid.Column="3" Width="1" Height="22" Background="{StaticResource BorderMediumBrush}" Margin="12,0"/>
+                <Border Grid.Column="1" Width="1" Height="22" Background="{StaticResource BorderMediumBrush}" Margin="12,0"/>
 
-                <Border Grid.Column="4" Height="30" CornerRadius="6" Background="{StaticResource CardBgBrush}" Padding="11,0">
+                <Border Grid.Column="2" Height="30" CornerRadius="6" Background="{StaticResource CardBgBrush}" Padding="11,0">
                     <StackPanel Orientation="Horizontal" Spacing="7">
                         <Ellipse Width="7" Height="7" Fill="#f5b754" VerticalAlignment="Center"/>
                         <TextBlock Text="{x:Bind ViewModel.ActiveFileName, Mode=OneWay}" FontSize="12.5" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Border>
 
-                <Button Grid.Column="6" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,0"
+                <Button Grid.Column="4" Style="{StaticResource GhostButtonStyle}" Margin="0,0,8,0"
                         Click="OnClearClick" IsEnabled="{x:Bind ViewModel.HasPointCloud, Mode=OneWay}"
-                        ToolTipService.ToolTip="Clear current pipe and reset Home workspace">
+                        ToolTipService.ToolTip="Clear current pipe and return to Home">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <FontIcon Glyph="&#xE74D;" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}"/>
                         <TextBlock Text="Clear" Foreground="{StaticResource TextSecondaryBrush}"/>
                     </StackPanel>
                 </Button>
 
-                <Button Grid.Column="7" Style="{StaticResource GhostButtonStyle}" Click="OnConsoleClick">
+                <Button Grid.Column="5" Style="{StaticResource GhostButtonStyle}" Click="OnConsoleClick">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <FontIcon Glyph="&#xE756;" FontSize="14" Foreground="{StaticResource TextSecondaryBrush}"/>
                         <TextBlock Text="Console" Foreground="{StaticResource TextSecondaryBrush}"/>
@@ -86,8 +67,7 @@
             </Grid.ColumnDefinitions>
 
             <!-- VIEWPORT AREA -->
-            <Border Grid.Column="0" Background="{StaticResource ViewportBgBrush}"
-                    AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop">
+            <Border Grid.Column="0" Background="{StaticResource ViewportBgBrush}">
                 <Grid>
                     <WebView2 x:Name="GpuViewport" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
 
@@ -107,27 +87,24 @@
                                 <FontIcon Glyph="&#xE7C3;" FontSize="14" Foreground="{StaticResource TextPrimaryBrush}"/>
                             </Button>
                             <Button Width="36" Height="36" Background="Transparent" BorderThickness="0" CornerRadius="6"
-                                    Click="OnToggleOverlayClick" IsEnabled="{x:Bind ViewModel.HasResult, Mode=OneWay}"
-                                    ToolTipService.ToolTip="Toggle 3D Cylinder Overlay">
-                                <FontIcon Glyph="&#xE81E;" FontSize="14" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                    Click="OnToggleAutoOrbitClick" IsEnabled="{x:Bind ViewModel.HasPointCloud, Mode=OneWay}"
+                                    ToolTipService.ToolTip="Toggle Auto-Orbit">
+                                <FontIcon Glyph="&#xE895;" FontSize="14" Foreground="{x:Bind ViewModel.AutoOrbitIconColor, Mode=OneWay, Converter={StaticResource StringToBrush}}"/>
                             </Button>
                         </StackPanel>
                     </Border>
 
                     <!-- EMPTY STATE -->
                     <Border Background="#E60e1013" Visibility="{x:Bind ViewModel.IsEmpty, Mode=OneWay, Converter={StaticResource BoolToVis}}"
-                            IsHitTestVisible="{x:Bind ViewModel.IsEmpty, Mode=OneWay}"
-                            AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop">
+                            IsHitTestVisible="{x:Bind ViewModel.IsEmpty, Mode=OneWay}">
                         <Border Width="430" Padding="42,38" CornerRadius="14"
                                 BorderBrush="{StaticResource BorderStrongBrush}" BorderThickness="1.5"
                                 Background="{StaticResource BackgroundDarkBrush}"
-                                HorizontalAlignment="Center" VerticalAlignment="Center"
-                                PointerPressed="OnEmptyStateClick">
+                                HorizontalAlignment="Center" VerticalAlignment="Center">
                             <StackPanel Spacing="7">
                                 <PathIcon Data="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z" Width="30" Height="30" HorizontalAlignment="Center" Foreground="{StaticResource AccentCyanBrush}" Margin="0,0,0,11"/>
-                                <TextBlock Text="Load a point cloud" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{StaticResource TextPrimaryBrush}"/>
-                                <TextBlock Text="Drop a file here or click to browse." HorizontalAlignment="Center" FontSize="13" Foreground="{StaticResource TextSubtleBrush}" Margin="0,0,0,0"/>
-                                <TextBlock Text=".pcd · .laz · .las · .ply · .xyz" HorizontalAlignment="Center" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}"/>
+                                <TextBlock Text="No isolated pipe loaded" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                <TextBlock Text="Select a pipe from Home or Batch to inspect its radius." HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" FontSize="13" Foreground="{StaticResource TextSubtleBrush}" Margin="0,0,0,0"/>
                             </StackPanel>
                         </Border>
                     </Border>
@@ -146,7 +123,7 @@
             <!-- RIGHT PANEL WRAPPER -->
             <Grid Grid.Column="0" HorizontalAlignment="Right" VerticalAlignment="Stretch">
                 <Grid.RenderTransform>
-                    <TranslateTransform x:Name="ResultsPanelTransform" X="0"/>
+                    <TranslateTransform x:Name="ResultsPanelTransform" X="368"/>
                 </Grid.RenderTransform>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -157,14 +134,14 @@
                         CornerRadius="6,0,0,6" Background="{StaticResource PanelBgBrush}" 
                         BorderBrush="{StaticResource BorderMediumBrush}" BorderThickness="1,1,0,1"
                         Click="OnToggleResultsClick" ToolTipService.ToolTip="Toggle Results" Padding="0">
-                    <FontIcon x:Name="ToggleResultsIcon" Glyph="&#xE76C;" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"/>
+                    <FontIcon x:Name="ToggleResultsIcon" Glyph="&#xE76B;" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"/>
                 </Button>
 
                 <!-- RIGHT PANEL -->
                 <Border x:Name="ResultsPanel" Grid.Column="1" Width="368" Background="{StaticResource PanelBgBrush}"
                         BorderBrush="{StaticResource BorderMediumBrush}" BorderThickness="1,0,0,0">
-                    <ScrollViewer Padding="18" VerticalScrollBarVisibility="Auto" VerticalScrollMode="Enabled">
-                    <StackPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" VerticalScrollMode="Enabled">
+                    <StackPanel Margin="18">
                         <!-- HAS RESULT -->
                         <StackPanel Visibility="{x:Bind ViewModel.HasResult, Mode=OneWay, Converter={StaticResource BoolToVis}}">
                             <Grid Margin="0,0,0,16">
@@ -252,17 +229,16 @@
                                 </Border>
                             </Grid>
 
-                            <!-- AI SEGREGATION TELEMETRY -->
-                            <Border Style="{StaticResource SectionCardStyle}" Margin="0,0,0,12"
-                                    Visibility="{x:Bind ViewModel.UseAiSegregation, Mode=OneWay, Converter={StaticResource BoolToVis}}">
+                            <!-- FIT MEASUREMENTS -->
+                            <Border Style="{StaticResource SectionCardStyle}" Margin="0,0,0,12">
                                 <StackPanel Spacing="8">
                                     <Grid>
                                         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                             <Ellipse Width="6" Height="6" Fill="{StaticResource AccentCyanBrush}"/>
-                                            <TextBlock Text="AI PointNet++ Segregation" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource AccentCyanBrush}"/>
+                                            <TextBlock Text="Pipe Surface &amp; Outlier Breakdown" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource AccentCyanBrush}"/>
                                         </StackPanel>
                                         <Border Background="{StaticResource HoverOverlayBrush}" CornerRadius="4" Padding="6,2" HorizontalAlignment="Right">
-                                            <TextBlock Text="{x:Bind ViewModel.InferenceTimeDisplay, Mode=OneWay}" FontSize="11" Foreground="#6fe0a3" Style="{StaticResource MonoValueStyle}"/>
+                                            <TextBlock Text="{x:Bind ViewModel.FitTimeDisplay, Mode=OneWay}" FontSize="11" Foreground="#6fe0a3" Style="{StaticResource MonoValueStyle}"/>
                                         </Border>
                                     </Grid>
                                     <Grid ColumnSpacing="8">
@@ -278,12 +254,12 @@
                                         </Border>
                                         <Border Grid.Column="1" Background="{StaticResource BackgroundDarkBrush}" CornerRadius="6" Padding="8,6">
                                             <StackPanel>
-                                                <TextBlock Text="Clutter rejected" FontSize="10.5" Foreground="{StaticResource TextSubtleBrush}"/>
+                                                <TextBlock Text="Outliers" FontSize="10.5" Foreground="{StaticResource TextSubtleBrush}"/>
                                                 <TextBlock Text="{x:Bind ViewModel.ClutterPointsDisplay, Mode=OneWay}" FontSize="14" FontWeight="SemiBold" Foreground="#a0aec0" Style="{StaticResource MonoValueStyle}"/>
                                             </StackPanel>
                                         </Border>
                                     </Grid>
-                                    <TextBlock Text="{x:Bind ViewModel.EngineHardware, Mode=OneWay}" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}"/>
+                                    <TextBlock Text="RANSAC cylinder fitting" FontSize="10.5" Foreground="{StaticResource TextMutedBrush}"/>
                                 </StackPanel>
                             </Border>
 
@@ -356,7 +332,7 @@
                                     Margin="0,40,0,20" HorizontalAlignment="Center">
                             <PathIcon Data="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm3-8c0 1.66-1.34 3-3 3s-3-1.34-3-3 1.34-3 3-3 3 1.34 3 3z" Width="26" Height="26" Foreground="{StaticResource TextDimBrush}" HorizontalAlignment="Center" Margin="0,0,0,16"/>
                             <TextBlock Text="No result yet" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" HorizontalAlignment="Center" Margin="0,0,0,6"/>
-                            <TextBlock Text="Load a point cloud and run Estimate radius to see measurements here." TextWrapping="Wrap" TextAlignment="Center" FontSize="12.5" Foreground="{StaticResource TextMutedBrush}" Width="230"/>
+                            <TextBlock Text="{x:Bind ViewModel.FitStatusMessage, Mode=OneWay}" TextWrapping="Wrap" TextAlignment="Center" FontSize="12.5" Foreground="{StaticResource TextMutedBrush}" Width="230"/>
                         </StackPanel>
 
                         <!-- DISPLAY SETTINGS -->
@@ -369,7 +345,7 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <RadioButton x:Name="RbAi" Grid.Column="0" Content="AI Seg" IsChecked="True" Tag="ai" Checked="OnColorModeChanged" IsEnabled="{x:Bind ViewModel.HasPointCloud, Mode=OneWay}" Style="{StaticResource SegmentedRadioButtonStyle}" />
+                                    <RadioButton x:Name="RbFit" Grid.Column="0" Content="AI Seg" IsChecked="True" Tag="fit" Checked="OnColorModeChanged" IsEnabled="{x:Bind ViewModel.HasPointCloud, Mode=OneWay}" Style="{StaticResource SegmentedRadioButtonStyle}" />
                                     <RadioButton x:Name="RbAxis" Grid.Column="1" Content="Axis" Tag="axis" Checked="OnColorModeChanged" IsEnabled="{x:Bind ViewModel.HasPointCloud, Mode=OneWay}" Style="{StaticResource SegmentedRadioButtonStyle}" />
                                     <RadioButton x:Name="RbDepth" Grid.Column="2" Content="Depth" Tag="depth" Checked="OnColorModeChanged" IsEnabled="{x:Bind ViewModel.HasPointCloud, Mode=OneWay}" Style="{StaticResource SegmentedRadioButtonStyle}" />
                                 </Grid>
@@ -381,39 +357,39 @@
                                     <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.PointSizeLabel, Mode=OneWay}" FontSize="13" Foreground="#c2c8cf" Style="{StaticResource MonoValueStyle}" Width="34" TextAlignment="Right" Margin="12,0,0,0" VerticalAlignment="Center"/>
                                 </Grid>
 
-                                <TextBlock Text="LAYERS" Style="{StaticResource SectionLabelStyle}" Margin="0,0,0,8"/>
-                                <StackPanel Spacing="4">
+                                <TextBlock Text="LAYERS" Style="{StaticResource SectionLabelStyle}" Margin="0,0,0,10"/>
+                                <StackPanel Spacing="6">
                                     <!-- Fitted cylinder toggle -->
-                                    <Border CornerRadius="9" Padding="13,11" Background="{StaticResource HoverOverlayBrush}">
+                                    <Border Style="{StaticResource LayerRowCardStyle}">
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                            <StackPanel Margin="0,0,16,0">
-                                                <TextBlock Text="Fitted cylinder" FontSize="13" Foreground="#dfe3e8" TextWrapping="Wrap"/>
-                                                <TextBlock Text="Overlay the RANSAC model" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
+                                            <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Fitted cylinder" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                                                <TextBlock Text="Overlay the RANSAC model" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                                             </StackPanel>
-                                            <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.ShowOverlay, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.HasResult, Mode=OneWay}" MinWidth="0" Margin="0,-6,0,-6"/>
+                                            <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.ShowOverlay, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.HasResult, Mode=OneWay}"/>
                                         </Grid>
                                     </Border>
                                     <!-- Show outliers toggle -->
-                                    <Border CornerRadius="9" Padding="13,11">
+                                    <Border Style="{StaticResource LayerRowCardStyle}">
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                            <StackPanel Margin="0,0,16,0">
-                                                <TextBlock Text="Show outliers" FontSize="13" Foreground="#dfe3e8" TextWrapping="Wrap"/>
-                                                <TextBlock Text="Highlight rejected points in red" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
+                                            <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Show outliers" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                                                <TextBlock Text="Highlight rejected points in red" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                                             </StackPanel>
-                                            <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.ShowOutliers, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.HasResult, Mode=OneWay}" MinWidth="0" Margin="0,-6,0,-6"/>
+                                            <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.ShowOutliers, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.HasResult, Mode=OneWay}"/>
                                         </Grid>
                                     </Border>
                                     <!-- Reference grid toggle -->
-                                    <Border CornerRadius="9" Padding="13,11">
+                                    <Border Style="{StaticResource LayerRowCardStyle}">
                                         <Grid>
                                             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                                            <StackPanel Margin="0,0,16,0">
-                                                <TextBlock Text="Reference grid" FontSize="13" Foreground="#dfe3e8" TextWrapping="Wrap"/>
-                                                <TextBlock Text="Background measurement grid" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap"/>
+                                            <StackPanel Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Reference grid" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                                                <TextBlock Text="Background measurement grid" FontSize="11" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
                                             </StackPanel>
-                                            <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.ShowGrid, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.HasPointCloud, Mode=OneWay}" MinWidth="0" Margin="0,-6,0,-6"/>
+                                            <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.ShowGrid, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.HasPointCloud, Mode=OneWay}"/>
                                         </Grid>
                                     </Border>
                                 </StackPanel>

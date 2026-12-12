@@ -2,8 +2,10 @@
 """
 lidar_to_pcd.py - Automated raw LiDAR ingestion and conversion tool for RadiusXtract.
 
-Converts raw LiDAR point cloud formats (.laz, .las, .ply, .xyz, .pts, .txt) into clean,
+Converts raw LiDAR point cloud formats (.laz, .las, .ply, .xyz, .pts, and .e57) into clean,
 origin-shifted binary .pcd (v0.7) files suitable for high-precision geometric radius estimation.
+
+E57 requires pye57 and reads the first scan.
 
 Precision Protection:
   Raw LiDAR coordinates often reside in large georeferenced/UTM coordinate spaces (e.g. 500,000m+).
@@ -20,7 +22,7 @@ import numpy as np
 
 def parse_args():
     parser = argparse.ArgumentParser(
-        description="Convert raw LiDAR files (.laz, .las, .ply, .xyz) to origin-shifted binary PCD v0.7."
+        description="Convert raw LiDAR files (.laz, .las, .ply, .xyz, .pts, .e57) to origin-shifted binary PCD v0.7. E57 requires pye57 and reads the first scan."
     )
     parser.add_argument(
         "-i", "--input", required=True, help="Path to input raw LiDAR point cloud file."
@@ -85,18 +87,26 @@ def load_ply(file_path: str) -> np.ndarray:
 
 
 def load_ascii_xyz(file_path: str) -> np.ndarray:
-    """Reads ASCII XYZ/PTS/TXT point cloud."""
+    """Reads ASCII XYZ/PTS point cloud."""
     try:
-        # Check first line for delimiters
+        skip_rows = 0
+        expected_count = None
+        delimiter = None
         with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
-            for line in f:
+            for line_number, line in enumerate(f, start=1):
                 line = line.strip()
                 if not line or line.startswith("#"):
+                    continue
+                if (expected_count is None and file_path.lower().endswith(".pts")
+                        and line.isdecimal()):
+                    expected_count = int(line)
+                    skip_rows = line_number
                     continue
                 delimiter = "," if "," in line else None
                 break
 
-        pts = np.loadtxt(file_path, delimiter=delimiter, usecols=(0, 1, 2), dtype=np.float64)
+        pts = np.loadtxt(file_path, delimiter=delimiter, skiprows=skip_rows,
+                         usecols=(0, 1, 2), dtype=np.float64)
         if pts.ndim == 1 and len(pts) >= 3:
             pts = pts.reshape(1, -1)[:, :3]
         elif pts.ndim == 2:
@@ -106,6 +116,8 @@ def load_ascii_xyz(file_path: str) -> np.ndarray:
 
         if len(pts) == 0:
             raise ValueError("ASCII XYZ file contains zero points.")
+        if expected_count is not None and len(pts) != expected_count:
+            raise ValueError(f"PTS header declares {expected_count} points, read {len(pts)}.")
 
         return pts
     except Exception as ex:
@@ -141,12 +153,12 @@ def load_points(file_path: str) -> np.ndarray:
         return load_las_laz(file_path)
     elif ext == ".ply":
         return load_ply(file_path)
-    elif ext in (".xyz", ".pts", ".txt", ".csv"):
+    elif ext in (".xyz", ".pts"):
         return load_ascii_xyz(file_path)
     elif ext == ".e57":
         return load_e57(file_path)
     else:
-        raise ValueError(f"Unsupported point cloud format: '{ext}'. Supported formats: .las, .laz, .ply, .xyz, .pts, .txt, .e57")
+        raise ValueError(f"Unsupported point cloud format: '{ext}'. Supported formats: .las, .laz, .ply, .xyz, .pts, .e57")
 
 
 def write_binary_pcd(points: np.ndarray, output_path: str, centroid: np.ndarray):
