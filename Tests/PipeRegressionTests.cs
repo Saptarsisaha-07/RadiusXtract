@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 using System;
 using System.Collections.Generic;
@@ -27,6 +27,12 @@ public class PipeRegressionTests
         string? dir = AppContext.BaseDirectory;
         for (int i = 0; i < 8 && !string.IsNullOrEmpty(dir); i++)
         {
+            string benchmarks = Path.Combine(dir, "VerificationData", "Benchmarks");
+            if (Directory.Exists(benchmarks))
+            {
+                return benchmarks;
+            }
+
             string candidate = Path.Combine(dir, "VerificationData");
             if (Directory.Exists(candidate))
             {

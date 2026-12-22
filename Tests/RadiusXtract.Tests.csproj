@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: BSD-3-Clause -->
 
 <Project Sdk="Microsoft.NET.Sdk">
 
@@ -18,17 +18,17 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Include="..\Helpers\PcdReader.cs" Link="Helpers\PcdReader.cs" />
-    <Compile Include="..\Helpers\CylinderFitter.cs" Link="Helpers\CylinderFitter.cs" />
-    <Compile Include="..\Helpers\DeepSegEngine.cs" Link="Helpers\DeepSegEngine.cs" />
-    <Compile Include="..\Helpers\PipeSplitter.cs" Link="Helpers\PipeSplitter.cs" />
-    <Compile Include="..\Helpers\UnitConverter.cs" Link="Helpers\UnitConverter.cs" />
-    <Compile Include="..\Models\PipeCluster.cs" Link="Models\PipeCluster.cs" />
-    <Compile Include="..\Models\PipeResult.cs" Link="Models\PipeResult.cs" />
+    <Compile Include="..\src\RadiusXtract\Helpers\PcdReader.cs" Link="Helpers\PcdReader.cs" />
+    <Compile Include="..\src\RadiusXtract\Helpers\CylinderFitter.cs" Link="Helpers\CylinderFitter.cs" />
+    <Compile Include="..\src\RadiusXtract\Helpers\DeepSegEngine.cs" Link="Helpers\DeepSegEngine.cs" />
+    <Compile Include="..\src\RadiusXtract\Helpers\PipeSplitter.cs" Link="Helpers\PipeSplitter.cs" />
+    <Compile Include="..\src\RadiusXtract\Helpers\UnitConverter.cs" Link="Helpers\UnitConverter.cs" />
+    <Compile Include="..\src\RadiusXtract\Models\PipeCluster.cs" Link="Models\PipeCluster.cs" />
+    <Compile Include="..\src\RadiusXtract\Models\PipeResult.cs" Link="Models\PipeResult.cs" />
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="..\Assets\Models\pointnet2_ssg.onnx" Link="Assets\Models\pointnet2_ssg.onnx">
+    <Content Include="..\src\RadiusXtract\Assets\Models\pointnet2_ssg.onnx" Link="Assets\Models\pointnet2_ssg.onnx">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>
