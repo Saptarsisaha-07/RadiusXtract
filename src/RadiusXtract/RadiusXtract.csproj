@@ -1,4 +1,4 @@
-<!-- SPDX-License-Identifier: MIT -->
+<!-- SPDX-License-Identifier: BSD-3-Clause -->
 
 <Project Sdk="Microsoft.NET.Sdk">
 
@@ -8,7 +8,6 @@
     <Version>4.2.1</Version>
     <AssemblyVersion>4.2.1.0</AssemblyVersion>
     <FileVersion>4.2.1.0</FileVersion>
-    <DefaultItemExcludes>$(DefaultItemExcludes);Tests\**;publish\**</DefaultItemExcludes>
     <Authors>Saptarsi Saha</Authors>
     <Company>Saptarsi Saha</Company>
     <Product>RadiusXtract</Product>
@@ -45,7 +44,12 @@
     <Content Include="Assets\Models\pointnet2_ssg.onnx;Assets\Models\pointnet2_ssg.onnx.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
-    <Content Include="Tools\lidar_to_pcd.exe;Tools\lidar_to_pcd.py;Tools\requirements.txt;LICENSE">
+    <Content Include="..\..\Tools\lidar_to_pcd.exe;..\..\Tools\lidar_to_pcd.py;..\..\Tools\requirements.txt">
+      <Link>Tools\%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="..\..\LICENSE">
+      <Link>LICENSE</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>
