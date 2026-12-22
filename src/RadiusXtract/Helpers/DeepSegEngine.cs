@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 using System;
 using System.Collections.Generic;
@@ -35,6 +35,11 @@ public sealed class DeepSegEngine : IDisposable
             if (File.Exists(candidate))
             {
                 return Path.GetFullPath(candidate);
+            }
+            string srcCandidate = Path.Combine(dir, "src", "RadiusXtract", "Assets", "Models", "pointnet2_ssg.onnx");
+            if (File.Exists(srcCandidate))
+            {
+                return Path.GetFullPath(srcCandidate);
             }
             dir = Directory.GetParent(dir)?.FullName;
         }

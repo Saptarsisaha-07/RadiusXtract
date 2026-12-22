@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.Web.WebView2.Core;
