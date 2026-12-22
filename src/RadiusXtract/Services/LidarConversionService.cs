@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 using System;
 using System.Collections.Concurrent;
@@ -189,14 +189,24 @@ public sealed class LidarConversionService : IDisposable
     {
         string baseDir = AppDomain.CurrentDomain.BaseDirectory;
 
-        // 1. Check for bundled executable in output or Tools folder
-        string[] exeCandidates =
+        string? dir = baseDir;
+        var exeCandidates = new List<string>
         {
             Path.Combine(baseDir, "Tools", "lidar_to_pcd.exe"),
             Path.Combine(baseDir, "lidar_to_pcd.exe"),
-            Path.Combine(baseDir, "Assets", "Tools", "lidar_to_pcd.exe"),
-            Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "Tools", "lidar_to_pcd.exe"))
+            Path.Combine(baseDir, "Assets", "Tools", "lidar_to_pcd.exe")
         };
+        var pyCandidates = new List<string>
+        {
+            Path.Combine(baseDir, "Tools", "lidar_to_pcd.py"),
+            Path.Combine(baseDir, "lidar_to_pcd.py")
+        };
+        for (int i = 0; i < 6 && !string.IsNullOrEmpty(dir); i++)
+        {
+            exeCandidates.Add(Path.Combine(dir, "Tools", "lidar_to_pcd.exe"));
+            pyCandidates.Add(Path.Combine(dir, "Tools", "lidar_to_pcd.py"));
+            dir = Directory.GetParent(dir)?.FullName;
+        }
 
         foreach (var candidate in exeCandidates)
         {
@@ -205,14 +215,6 @@ public sealed class LidarConversionService : IDisposable
                 return (candidate, $"--input \"{inputPath}\" --output \"{outputPath}\"");
             }
         }
-
-        // 2. Fallback to Python script
-        string[] pyCandidates =
-        {
-            Path.Combine(baseDir, "Tools", "lidar_to_pcd.py"),
-            Path.Combine(baseDir, "lidar_to_pcd.py"),
-            Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", "Tools", "lidar_to_pcd.py"))
-        };
 
         string? scriptPath = pyCandidates.FirstOrDefault(File.Exists);
         if (scriptPath != null)
