@@ -31,16 +31,14 @@ TestResults/
 *.coverage
 *.coveragexml
 
-## Large archive / Legacy backups
+## Archives
 *.zip
-radiusxtract-20260619T175054Z-3-001/
-radiusxtract-20260619T175054Z-3-001.zip
 
 ## Presentations & Documents
 *.pptx
 *.ppt
 *.pdf
-!RadiusXtract_User_Manual.pdf
+!docs/RadiusXtract_User_Manual.pdf
 
 ## Python artifacts
 __pycache__/
