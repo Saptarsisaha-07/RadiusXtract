@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: BSD-3-Clause
 
 using System;
 using System.Collections.ObjectModel;
@@ -114,12 +114,16 @@ public partial class HistoryViewModel : ObservableObject
         string? dir = AppDomain.CurrentDomain.BaseDirectory;
         for (int depth = 0; depth < 6 && !string.IsNullOrEmpty(dir); depth++)
         {
+            searchDirs.Add(Path.Combine(dir, "VerificationData", "Benchmarks"));
+            searchDirs.Add(Path.Combine(dir, "VerificationData", "Samples"));
             searchDirs.Add(Path.Combine(dir, "VerificationData"));
             searchDirs.Add(dir);
             dir = Directory.GetParent(dir)?.FullName;
         }
 
         string cwd = Directory.GetCurrentDirectory();
+        searchDirs.Add(Path.Combine(cwd, "VerificationData", "Benchmarks"));
+        searchDirs.Add(Path.Combine(cwd, "VerificationData", "Samples"));
         searchDirs.Add(Path.Combine(cwd, "VerificationData"));
         searchDirs.Add(cwd);
         searchDirs.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"));
