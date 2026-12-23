@@ -8,7 +8,7 @@
 [![AI](https://img.shields.io/badge/AI-PointNet%2B%2B%20ONNX-3dc7eb)](https://onnxruntime.ai/)
 [![License](https://img.shields.io/badge/license-BSD--3--Clause-green)](LICENSE)
 
-**Author:** [Saptarsi Saha](https://github.com/Saptarsisaha-07) · **Manual:** [docs/RadiusXtract_User_Manual.pdf](docs/RadiusXtract_User_Manual.pdf)
+**Authors:** [RadiusXtract Contributors](AUTHORS) · **Manual:** [docs/RadiusXtract_User_Manual.pdf](docs/RadiusXtract_User_Manual.pdf)
 
 ---
 
@@ -101,6 +101,7 @@ RadiusXtract/
 ├── Tools/                        # lidar_to_pcd.exe, lidar_to_pcd.py, requirements.txt
 ├── VerificationData/             # Benchmarks/ (01-07 + CSVs) and Samples/ (.laz & extra .pcd)
 ├── RadiusXtract.sln              # Visual Studio solution
+├── AUTHORS                       # Project contributors
 └── LICENSE                       # BSD 3-Clause License
 ```
 
@@ -108,4 +109,4 @@ RadiusXtract/
 
 ## License
 
-Licensed under the **BSD 3-Clause License** — see [LICENSE](LICENSE).
+Licensed under the **BSD 3-Clause License** — see [LICENSE](LICENSE) and [AUTHORS](AUTHORS).

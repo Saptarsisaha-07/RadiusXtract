@@ -8,11 +8,11 @@
     <Version>4.2.1</Version>
     <AssemblyVersion>4.2.1.0</AssemblyVersion>
     <FileVersion>4.2.1.0</FileVersion>
-    <Authors>Saptarsi Saha</Authors>
-    <Company>Saptarsi Saha</Company>
+    <Authors>RadiusXtract Contributors</Authors>
+    <Company>RadiusXtract Contributors</Company>
     <Product>RadiusXtract</Product>
     <Description>Automated AI PointNet++ and Geometric RANSAC 3D Point Cloud Pipe Radius Estimation Suite</Description>
-    <Copyright>Copyright (c) 2026 Saptarsi Saha</Copyright>
+    <Copyright>Copyright (c) 2026 RadiusXtract Contributors</Copyright>
     <PackageProjectUrl>https://github.com/Saptarsisaha-07/RadiusXtract</PackageProjectUrl>
     <RepositoryUrl>https://github.com/Saptarsisaha-07/RadiusXtract</RepositoryUrl>
     <RepositoryType>git</RepositoryType>

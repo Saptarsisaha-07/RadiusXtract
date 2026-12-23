@@ -1,0 +1,10 @@
+# This is the list of RadiusXtract contributors for copyright purposes.
+#
+# This does not necessarily list everyone who has contributed code, since in
+# some cases, their employer may be the copyright holder.
+
+Saptarsi Saha <https://github.com/Saptarsisaha-07> — System architecture, desktop application, multi-pipe segregation layer, LiDAR ingestion, regression tests, and release packaging
+Shounak Banerjee — PointNet++ model training, ONNX export, cell preprocessing, dataset preparation, and ablation benchmarking
+Soham Biswas — PointNet++ and RANSAC cylinder-fitting integration, ground-truth testing, and error analysis
+Arka Mondal — Project guidance, architecture review, repository organization, and validation methodology
+Pavan Kumar BN — Faculty mentorship, conceptualization, and project supervision
