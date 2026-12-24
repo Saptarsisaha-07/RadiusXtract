@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-3-Clause
+// SPDX-License-Identifier: BSD-4-Clause
 
 using System.IO;
 using System.Text.Json.Serialization;

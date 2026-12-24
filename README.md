@@ -6,7 +6,7 @@
 [![Framework](https://img.shields.io/badge/.NET-10.0-purple)](https://dotnet.microsoft.com/)
 [![UI](https://img.shields.io/badge/UI-WinUI%203-0078D7)](https://learn.microsoft.com/windows/apps/winui/winui3/)
 [![AI](https://img.shields.io/badge/AI-PointNet%2B%2B%20ONNX-3dc7eb)](https://onnxruntime.ai/)
-[![License](https://img.shields.io/badge/license-BSD--3--Clause-green)](LICENSE)
+[![License](https://img.shields.io/badge/license-BSD--4--Clause-green)](LICENSE)
 
 **Authors:** [RadiusXtract Contributors](AUTHORS) · **Manual:** [docs/RadiusXtract_User_Manual.pdf](docs/RadiusXtract_User_Manual.pdf)
 
@@ -102,11 +102,11 @@ RadiusXtract/
 ├── VerificationData/             # Benchmarks/ (01-07 + CSVs) and Samples/ (.laz & extra .pcd)
 ├── RadiusXtract.sln              # Visual Studio solution
 ├── AUTHORS                       # Project contributors
-└── LICENSE                       # BSD 3-Clause License
+└── LICENSE                       # BSD 4-Clause License
 ```
 
 ---
 
 ## License
 
-Licensed under the **BSD 3-Clause License** — see [LICENSE](LICENSE) and [AUTHORS](AUTHORS).
+Licensed under the **BSD 4-Clause License** — see [LICENSE](LICENSE) and [AUTHORS](AUTHORS).
